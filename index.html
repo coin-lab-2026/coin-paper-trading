@@ -151,45 +151,85 @@ async function getAnalysis(m){
   $(id+'AnalysisText').textContent='조회 오류: '+detail+' · 네트워크/CORS/요청 제한 여부를 확인 중입니다.';
  }
 }
-async function runOneBacktest(m){
+async function fetchBacktestBars(m){
  await waitForUpbitSlot();
  const r=await fetch('https://api.upbit.com/v1/candles/minutes/60?market='+encodeURIComponent(m)+'&count=200',{cache:'no-store'});
  if(r.status===429){deferUpbitAfter429();throw new Error('업비트 요청 제한(429). 2분 뒤 다시 시도해 주세요.');}
  const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error('캔들 응답 형식 오류: '+raw.slice(0,100));}
  if(!r.ok)throw new Error('업비트 HTTP '+r.status+' '+(data&&data.error&&data.error.message?data.error.message:''));
  if(!Array.isArray(data)||data.length<50)throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다.');
- const bars=data.slice().reverse();
- const closes=bars.map(x=>Number(x.trade_price));
- const k=2/21,ema=[];let e=closes.slice(0,20).reduce((a,b)=>a+b,0)/20;
- for(let i=0;i<closes.length;i++){if(i===19)ema[i]=e;else if(i>=20){e=closes[i]*k+e*(1-k);ema[i]=e;}else ema[i]=null;}
- let cash=100000,position=null,trades=[],equityPeak=100000,maxDrawdown=0;
- for(let i=21;i<bars.length;i++){
-  const b=bars[i],open=Number(b.opening_price),high=Number(b.high_price),low=Number(b.low_price),close=Number(b.trade_price);
-  if(position){
-   const stop=position.entry*.98,take=position.entry*1.04;
-   let exit=null,reason='';
-   if(low<=stop){exit=stop;reason='손절';}
-   else if(high>=take){exit=take;reason='익절';}
-   if(exit!==null){const gross=position.qty*exit,fee=gross*FEE;cash+=gross-fee;const net=(exit-position.entry)*position.qty-position.entry*position.qty*FEE-fee;trades.push({net,reason});position=null;}
-  }
-  if(!position&&ema[i-1]&&ema[i-2]&&closes[i-1]>ema[i-1]&&ema[i-1]>ema[i-2]&&cash>=20000*(1+FEE)){
-   const qty=20000/open;cash-=20000*(1+FEE);position={entry:open,qty};
-  }
-  const equity=cash+(position?position.qty*close:0);equityPeak=Math.max(equityPeak,equity);maxDrawdown=Math.max(maxDrawdown,(equityPeak-equity)/equityPeak*100);
- }
- if(position){const last=Number(bars[bars.length-1].trade_price),gross=position.qty*last,fee=gross*FEE;cash+=gross-fee;trades.push({net:(last-position.entry)*position.qty-position.entry*position.qty*FEE-fee,reason:'기간 종료 청산'});}
- const net=cash-100000,wins=trades.filter(t=>t.net>0).length;
- return {coin:m==='KRW-BTC'?'BTC':'ETH',bars:bars.length,trades:trades.length,wins,net,returnPct:net/100000*100,winRate:trades.length?wins/trades.length*100:0,maxDrawdown,stop:trades.filter(t=>t.reason==='손절').length,take:trades.filter(t=>t.reason==='익절').length};
+ const bars=data.slice().reverse().map(x=>({time:x.candle_date_time_utc,open:Number(x.opening_price),high:Number(x.high_price),low:Number(x.low_price),close:Number(x.trade_price)}));
+ if(bars.some(b=>!b.time||![b.open,b.high,b.low,b.close].every(Number.isFinite)))throw new Error('캔들 가격 또는 시간 데이터가 올바르지 않습니다.');
+ const k=2/21,ema=[];let e=bars.slice(0,20).reduce((a,b)=>a+b.close,0)/20;
+ for(let i=0;i<bars.length;i++){if(i===19)ema[i]=e;else if(i>=20){e=bars[i].close*k+e*(1-k);ema[i]=e;}else ema[i]=null;}
+ return {market:m,bars,ema};
 }
 async function runBacktest(){
  const btn=$('backtestBtn');btn.disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
  try{
-  const btc=await runOneBacktest('KRW-BTC');$('backtestStatus').textContent='BTC 완료. API 요청 간격을 지킨 뒤 ETH 데이터를 조회합니다…';
+  const btc=await fetchBacktestBars('KRW-BTC');
+  $('backtestStatus').textContent='BTC 완료. 요청 간격을 지킨 뒤 ETH 데이터를 조회합니다…';
   await wait(12500);
-  const eth=await runOneBacktest('KRW-ETH');
-  const all=[btc,eth];
-  $('backtestResults').innerHTML=all.map(x=>'<div class="holding"><div><b>'+x.coin+'</b><div class="small">'+x.bars+'개 1시간봉 · '+x.trades+'회 거래 · 승률 '+x.winRate.toFixed(1)+'% · 손절 '+x.stop+'회 / 익절 '+x.take+'회</div><div class="small">최대 낙폭 '+x.maxDrawdown.toFixed(2)+'%</div></div><div style="text-align:right"><b class="'+(x.net>=0?'positive':'negative')+'">'+(x.net>=0?'+':'')+won(x.net)+'</b><div class="small">'+pct(x.returnPct)+'</div></div></div>').join('');
-  const combined=btc.net+eth.net;$('backtestStatus').textContent='백테스트 완료 · 종목별 초기 가상자금 100,000원 기준 · 합산 손익 '+(combined>=0?'+':'')+won(combined)+'. 수수료 0.05%를 매수·매도에 반영했습니다.';
+  const eth=await fetchBacktestBars('KRW-ETH');
+  const series=[btc,eth],byTime=new Map();
+  series.forEach(s=>s.bars.forEach((bar,i)=>{if(!byTime.has(bar.time))byTime.set(bar.time,{});byTime.get(bar.time)[s.market]={bar,index:i,ema:s.ema};}));
+  const times=Array.from(byTime.keys()).sort();
+  let cash=200000,positions={},trades=[],peak=200000,maxDrawdown=0,dailyRealized=0,currentDay='',dailyLimitDays=new Set();
+  const startBalance=200000,orderSize=20000,feeRate=FEE,dailyLimit=4000;
+  function closePosition(m,price,reason,time){
+   const p=positions[m];if(!p)return;
+   const gross=p.qty*price,exitFee=gross*feeRate,net=gross-exitFee-p.cost-p.entryFee;
+   cash+=gross-exitFee;dailyRealized+=net;
+   trades.push({coin:m==='KRW-BTC'?'BTC':'ETH',entry:p.entry,exit:price,net,reason,time,entryTime:p.time});
+   delete positions[m];
+  }
+  function markEquity(pricesAtTime){
+   let equity=cash;
+   Object.entries(positions).forEach(([m,p])=>{const item=pricesAtTime[m];equity+=p.qty*(item?item.bar.close:p.entry);});
+   peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);
+  }
+  for(const time of times){
+   const day=time.slice(0,10);if(day!==currentDay){currentDay=day;dailyRealized=0;}
+   const items=byTime.get(time);
+   // First manage positions already open before this candle. If both barriers are touched,
+   // assume stop-loss first; gap-through exits use the candle open.
+   for(const m of ['KRW-BTC','KRW-ETH']){
+    const item=items[m],p=positions[m];if(!item||!p)continue;
+    const b=item.bar,stop=p.entry*.98,take=p.entry*1.04;
+    if(b.open<=stop)closePosition(m,b.open,'손절(갭)',time);
+    else if(b.open>=take)closePosition(m,b.open,'익절(갭)',time);
+    else if(b.low<=stop)closePosition(m,stop,'손절',time);
+    else if(b.high>=take)closePosition(m,take,'익절',time);
+   }
+   // Entries use only the completed prior candle's signal and execute at this candle's open.
+   if(dailyRealized>-dailyLimit){
+    for(const m of ['KRW-BTC','KRW-ETH']){
+     const item=items[m];if(!item||positions[m]||Object.keys(positions).length>=2)continue;
+     const i=item.index,s=series.find(x=>x.market===m);
+     if(i<21||!s.ema[i-1]||!s.ema[i-2])continue;
+     if(!(s.bars[i-1].close>s.ema[i-1]&&s.ema[i-1]>s.ema[i-2]))continue;
+     const cost=orderSize*(1+feeRate);if(cash<cost)continue;
+     const entry=item.bar.open,qty=orderSize/entry;
+     cash-=cost;positions[m]={entry,qty,cost:orderSize,entryFee:orderSize*feeRate,time};
+     // Also test the entry candle. If both stop and take are touched, stop wins conservatively.
+     const b=item.bar,stop=entry*.98,take=entry*1.04;
+     if(b.open<=stop)closePosition(m,b.open,'손절(진입봉 갭)',time);
+     else if(b.open>=take)closePosition(m,b.open,'익절(진입봉 갭)',time);
+     else if(b.low<=stop)closePosition(m,stop,'손절(진입봉)',time);
+     else if(b.high>=take)closePosition(m,take,'익절(진입봉)',time);
+    }
+   }else dailyLimitDays.add(day);
+   markEquity(items);
+  }
+  // Close remaining positions at the final available close, including the exit fee.
+  for(const m of Object.keys(positions)){
+   const s=series.find(x=>x.market===m),last=s.bars[s.bars.length-1];
+   closePosition(m,last.close,'기간 종료 청산',last.time);
+  }
+  const net=cash-startBalance,wins=trades.filter(t=>t.net>0).length;
+  const byCoin=['BTC','ETH'].map(coin=>{const ts=trades.filter(t=>t.coin===coin);return {coin,trades:ts.length,net:ts.reduce((a,t)=>a+t.net,0),wins:ts.filter(t=>t.net>0).length,stop:ts.filter(t=>t.reason.startsWith('손절')).length,take:ts.filter(t=>t.reason.startsWith('익절')).length};});
+  $('backtestResults').innerHTML='<div class="safe-state">공통 가상자금 200,000원 · 1회 20,000원 · 최대 2종목 · 일일 실현손실 -4,000원 도달 시 당일 신규 진입 중단</div>'+byCoin.map(x=>'<div class="holding"><div><b>'+x.coin+'</b><div class="small">'+x.trades+'회 거래 · 승률 '+(x.trades?(x.wins/x.trades*100).toFixed(1):'0.0')+'% · 손절 '+x.stop+'회 / 익절 '+x.take+'회</div></div><div style="text-align:right"><b class="'+(x.net>=0?'positive':'negative')+'">'+(x.net>=0?'+':'')+won(x.net)+'</b></div></div>').join('')+'<div class="small">총 '+trades.length+'회 거래 · 승률 '+(trades.length?(wins/trades.length*100).toFixed(1):'0.0')+'% · 최대 낙폭 '+maxDrawdown.toFixed(2)+'% · 일일 손실 한도 도달일 '+dailyLimitDays.size+'일</div><div class="small" style="margin-top:8px"><b>최근 거래 기록</b><br>'+trades.slice(-8).reverse().map(t=>t.coin+' · '+t.reason+' · '+(t.net>=0?'+':'')+won(t.net)+' · '+t.time.replace('T',' ')).join('<br>')+'</div>';
+  $('backtestStatus').textContent='백테스트 완료 · BTC/ETH 공통 가상자금 200,000원 기준 · 합산 손익 '+(net>=0?'+':'')+won(net)+'. 수수료 매수·매도 각 0.05% 반영.';
  }catch(e){$('backtestStatus').textContent='백테스트 실패: '+(e&&e.message?e.message:String(e));}
  finally{btn.disabled=false;}
 }
