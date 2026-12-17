@@ -172,7 +172,9 @@ async function fetchBacktestBars(m){
   const avgGain=gains/14,avgLoss=losses/14;
   rsi[i]=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
  }
- return {market:m,bars,ema,rsi};
+ const ema50=Array(bars.length).fill(null);let e50=bars.slice(0,50).reduce((a,b)=>a+b.close,0)/50;const k50=2/51;
+ for(let i=0;i<bars.length;i++){if(i===49)ema50[i]=e50;else if(i>=50){e50=bars[i].close*k50+e50*(1-k50);ema50[i]=e50;}}
+ return {market:m,bars,ema,ema50,rsi};
 }
 async function runBacktest(){
  if(backtestRunning)return;
@@ -245,6 +247,56 @@ async function runBacktest(){
   }
   const net=cash-startBalance,wins=trades.filter(t=>t.net>0).length;
   const byCoin=['BTC','ETH'].map(coin=>{const ts=trades.filter(t=>t.coin===coin);return {coin,trades:ts.length,net:ts.reduce((a,t)=>a+t.net,0),wins:ts.filter(t=>t.net>0).length,stop:ts.filter(t=>t.reason.startsWith('손절')).length,take:ts.filter(t=>t.reason.startsWith('익절')).length};});
+  // 동일한 BTC·ETH 캔들, 자금·수수료·손절/익절 규칙으로 필터별 포트폴리오 비교
+  function simulateFilter(label,filter){
+   let simCash=200000,simPositions={},simTrades=[],simPeak=200000,simMdd=0,simDaily=0,simDay='';
+   function simClose(m,price,reason,time){
+    const p=simPositions[m];if(!p)return;
+    const gross=p.qty*price,feeOut=gross*FEE,net=gross-feeOut-p.cost-p.entryFee;
+    simCash+=gross-feeOut;simDaily+=net;simTrades.push({net,reason,time});delete simPositions[m];
+   }
+   for(const time of times){
+    const day=time.slice(0,10);if(day!==simDay){simDay=day;simDaily=0;}
+    const items=byTime.get(time);
+    for(const m of ['KRW-BTC','KRW-ETH']){
+     const item=items[m],p=simPositions[m];if(!item||!p)continue;
+     const b=item.bar,stop=p.entry*.98,take=p.entry*1.04;
+     if(b.open<=stop)simClose(m,b.open,'손절',time);
+     else if(b.open>=take)simClose(m,b.open,'익절',time);
+     else if(b.low<=stop)simClose(m,stop,'손절',time);
+     else if(b.high>=take)simClose(m,take,'익절',time);
+    }
+    if(simDaily>-4000){
+     for(const m of ['KRW-BTC','KRW-ETH']){
+      if(simDaily<=-4000)break;
+      const item=items[m],s=series.find(x=>x.market===m);if(!item||simPositions[m]||Object.keys(simPositions).length>=2)continue;
+      const i=item.index;if(i<51)continue;
+      const prev=s.bars[i-1],e20=s.ema[i-1],e20prev=s.ema[i-2],e50=s.ema50[i-1],r=s.rsi[i-1];
+      if(!(prev.close>e20&&e20>e20prev)||!filter({close:prev.close,ema50:e50,rsi:r}))continue;
+      const cost=20000*(1+FEE);if(simCash<cost)continue;
+      const entry=item.bar.open,qty=20000/entry;simCash-=cost;
+      simPositions[m]={entry,qty,cost:20000,entryFee:20000*FEE};
+      const b=item.bar,stop=entry*.98,take=entry*1.04;
+      if(b.open<=stop)simClose(m,b.open,'손절',time);
+      else if(b.open>=take)simClose(m,b.open,'익절',time);
+      else if(b.low<=stop)simClose(m,stop,'손절',time);
+      else if(b.high>=take)simClose(m,take,'익절',time);
+     }
+    }
+    let equity=simCash;Object.entries(simPositions).forEach(([m,p])=>{const it=items[m];equity+=p.qty*(it?it.bar.close:p.entry);});
+    simPeak=Math.max(simPeak,equity);simMdd=Math.max(simMdd,(simPeak-equity)/simPeak*100);
+   }
+   for(const m of Object.keys(simPositions)){const s=series.find(x=>x.market===m),last=s.bars[s.bars.length-1];simClose(m,last.close,'기간 종료 청산',last.time);}
+   const net=simCash-200000,wins=simTrades.filter(t=>t.net>0).length;
+   return {label,trades:simTrades.length,winRate:simTrades.length?wins/simTrades.length*100:0,net,mdd:simMdd};
+  }
+  const comparisons=[
+   simulateFilter('기본 EMA20',()=>true),
+   simulateFilter('RSI 45~65',x=>x.rsi>=45&&x.rsi<=65),
+   simulateFilter('EMA50 위',x=>x.close>x.ema50)
+  ];
+  const comparisonHtml='<div class="safe-state" style="margin-top:14px"><b>전략 필터 비교 · 동일한 최근 200개 1시간봉</b><div class="small">세 전략 모두 EMA20 상승 진입, -2% 손절, +4% 익절, 20,000원 주문, 최대 2종목, 일일 손실 한도 및 수수료 조건을 동일하게 적용했습니다.</div><div style="overflow-x:auto"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:12px;margin-top:8px"><thead><tr><th>전략</th><th>거래</th><th>승률</th><th>순손익</th><th>최대 낙폭</th></tr></thead><tbody>'+comparisons.map(x=>'<tr><td>'+x.label+'</td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div></div>';
+  $('backtestResults').insertAdjacentHTML('afterbegin',comparisonHtml);
   const money=n=>(n>=0?'+':'')+won(n);
   const tradeRows=trades.slice().reverse().map(t=>{
    const duration=Math.max(0,t.exitIndex-t.entryIndex);
