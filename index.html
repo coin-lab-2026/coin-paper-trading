@@ -34,7 +34,7 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:12px 14px;f
 <section class="card"><h2 class="section">모의 주문</h2><div class="label">거래할 코인</div><select class="field" id="market"><option value="KRW-BTC">비트코인 (BTC)</option><option value="KRW-ETH">이더리움 (ETH)</option></select><div class="label">매수 금액 (원)</div><input class="field" id="amount" type="number" inputmode="numeric" min="5000" step="1000" value="10000" placeholder="최소 5,000원"><div class="actions"><button class="buy" id="buyBtn">가상 매수</button><button class="sell" id="sellBtn">전량 가상 매도</button></div><div class="small">모의 수수료 0.05% 가정 · 최소 주문금액 5,000원</div><div id="tradeMessage" class="small" role="status"></div></section>
 <section class="card"><h2 class="section">보유 자산</h2><div id="holdings"><div class="muted">아직 보유 코인이 없습니다.</div></div></section>
 <section class="card"><h2 class="section">전략 엔진 · 1차 판단</h2><div class="safe-state">현재는 신호와 위험 기준을 관찰하는 검증 단계입니다. 자동 주문은 실행하지 않습니다.</div><div class="holding"><div><b>진입 조건</b><div class="small">현재가가 EMA20 위 + EMA20 상승</div></div><span class="pill">두 조건 모두 필요</span></div><div class="holding"><div><b>손절 감시</b><div class="small">평균 매수가 대비 -2%</div></div><span class="pill">보유 시 적용</span></div><div class="holding"><div><b>익절 감시</b><div class="small">평균 매수가 대비 +4%</div></div><span class="pill">보유 시 적용</span></div><div class="holding"><div><b>위험 한도</b><div class="small">1회 20,000원 · 하루 손실 4,000원 · 최대 2종목</div></div><span class="pill">초기 테스트 기준</span></div><div id="strategyStatus" class="small" style="margin-top:10px">시장 데이터를 기다리는 중입니다.</div></section>
-<section class="card"><h2 class="section">과거 데이터 백테스트</h2><div class="safe-state">최근 200개 1시간봉으로 EMA20 진입, -2% 손절, +4% 익절 규칙을 과거에 적용해 봅니다. 가상 주문이나 실제 주문은 발생하지 않습니다.</div><button class="primary" id="backtestBtn" style="width:100%;margin-top:10px">BTC·ETH 백테스트 실행</button><div id="backtestStatus" class="small">실행 시 업비트 공개 캔들 데이터를 순차 조회합니다. 요청 제한으로 약 15~30초 이상 걸릴 수 있습니다.</div><div id="backtestResults" style="margin-top:8px"></div></section>
+<section class="card"><h2 class="section">과거 데이터 백테스트</h2><div class="safe-state">최근 200개 1시간봉으로 EMA20 진입, -2% 손절, +4% 익절 규칙을 과거에 적용해 봅니다. 가상 주문이나 실제 주문은 발생하지 않습니다.</div><div class="actions" style="margin-top:10px"><button class="primary" id="backtestBtn">200개 백테스트</button><button class="primary" id="backtest500Btn">500개 백테스트</button></div><div id="backtestStatus" class="small">200개 또는 500개 1시간봉으로 비교합니다. 500개는 업비트 페이지 조회를 나눠 진행하므로 약 1~2분 걸릴 수 있습니다.</div><div id="backtestResults" style="margin-top:8px"></div></section>
 <section class="card"><h2 class="section">시장 흐름 참고 분석</h2><div class="label">BTC / 1시간봉 EMA20 기준</div><div class="signal" id="btcSignal">분석 데이터 수집 중</div><div class="small" id="btcAnalysisText">이 신호는 기술적 지표를 이용한 참고 정보이며 AI 예측이나 투자 권유가 아닙니다.</div><div class="divider"></div><div class="label" style="margin-top:12px">ETH / 1시간봉 EMA20 기준</div><div class="signal" id="ethSignal">분석 데이터 수집 중</div><div class="small" id="ethAnalysisText">충분한 캔들 데이터가 모이면 표시됩니다.</div></section>
 <section class="card"><div class="row"><h2 class="section" style="flex:1">거래 기록</h2><button class="ghost" id="resetBtn" style="flex:0 0 auto;padding:9px 11px">계좌 초기화</button></div><div id="history" class="history"><div class="muted">거래 기록이 없습니다.</div></div></section>
 <div class="footer">데이터: 업비트 공개 API. 앱을 닫거나 브라우저 데이터를 삭제하면 이 기기에 저장된 모의 계좌 정보가 사라질 수 있습니다. 초기화는 이 브라우저의 가상 거래 기록만 삭제합니다. 이 버전의 분석은 규칙 기반 기초 지표이며, 생성형 AI 모델이나 24시간 백그라운드 실행은 아직 연결되어 있지 않습니다. 백테스트는 최근 200개 1시간봉의 단순 시뮬레이션으로 일일 손실한도·실제 체결 지연·슬리피지는 반영하지 않습니다.</div>
@@ -154,14 +154,28 @@ async function getAnalysis(m){
   $(id+'AnalysisText').textContent='조회 오류: '+detail+' · 네트워크/CORS/요청 제한 여부를 확인 중입니다.';
  }
 }
-async function fetchBacktestBars(m){
- await waitForUpbitSlot();
- const r=await fetch('https://api.upbit.com/v1/candles/minutes/60?market='+encodeURIComponent(m)+'&count=200',{cache:'no-store'});
- if(r.status===429){deferUpbitAfter429();throw new Error('업비트 요청 제한(429). 2분 뒤 다시 시도해 주세요.');}
- const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error('캔들 응답 형식 오류: '+raw.slice(0,100));}
- if(!r.ok)throw new Error('업비트 HTTP '+r.status+' '+(data&&data.error&&data.error.message?data.error.message:''));
- if(!Array.isArray(data)||data.length<50)throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다.');
- const bars=data.slice().reverse().map(x=>({time:x.candle_date_time_utc,open:Number(x.opening_price),high:Number(x.high_price),low:Number(x.low_price),close:Number(x.trade_price)}));
+async function fetchBacktestBars(m,count=200){
+ // Upbit minute-candle API returns at most 200 bars per request. Page backward to collect 500.
+ let rawBars=[],cursor=null;
+ while(rawBars.length<count){
+  await waitForUpbitSlot();
+  const batch=Math.min(200,count-rawBars.length);
+  let url='https://api.upbit.com/v1/candles/minutes/60?market='+encodeURIComponent(m)+'&count='+batch;
+  if(cursor)url+='&to='+encodeURIComponent(cursor);
+  const r=await fetch(url,{cache:'no-store'});
+  if(r.status===429){deferUpbitAfter429();throw new Error('업비트 요청 제한(429). 2분 뒤 다시 시도해 주세요.');}
+  const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error('캔들 응답 형식 오류: '+raw.slice(0,100));}
+  if(!r.ok)throw new Error('업비트 HTTP '+r.status+' '+(data&&data.error&&data.error.message?data.error.message:''));
+  if(!Array.isArray(data)||data.length===0)throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다. '+raw.slice(0,100));
+  rawBars=rawBars.concat(data);
+  const oldest=data[data.length-1].candle_date_time_utc;
+  cursor=oldest+'Z';
+  if(data.length<batch)break;
+ }
+ const unique=new Map();rawBars.forEach(x=>unique.set(x.candle_date_time_utc,x));
+ const data=Array.from(unique.values()).sort((a,b)=>a.candle_date_time_utc.localeCompare(b.candle_date_time_utc)).slice(-count);
+ if(data.length<Math.min(count,50))throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다: '+data.length+'개');
+ const bars=data.map(x=>({time:x.candle_date_time_utc,open:Number(x.opening_price),high:Number(x.high_price),low:Number(x.low_price),close:Number(x.trade_price)}));
  if(bars.some(b=>!b.time||![b.open,b.high,b.low,b.close].every(Number.isFinite)))throw new Error('캔들 가격 또는 시간 데이터가 올바르지 않습니다.');
  const k=2/21,ema=[];let e=bars.slice(0,20).reduce((a,b)=>a+b.close,0)/20;
  for(let i=0;i<bars.length;i++){if(i===19)ema[i]=e;else if(i>=20){e=bars[i].close*k+e*(1-k);ema[i]=e;}else ema[i]=null;}
@@ -176,15 +190,15 @@ async function fetchBacktestBars(m){
  for(let i=0;i<bars.length;i++){if(i===49)ema50[i]=e50;else if(i>=50){e50=bars[i].close*k50+e50*(1-k50);ema50[i]=e50;}}
  return {market:m,bars,ema,ema50,rsi};
 }
-async function runBacktest(){
+async function runBacktest(count=200){
  if(backtestRunning)return;
   backtestRunning=true;
-  const btn=$('backtestBtn');btn.disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
+  const btn=$(count===500?'backtest500Btn':'backtestBtn');$('backtestBtn').disabled=true;$('backtest500Btn').disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
  try{
-  const btc=await fetchBacktestBars('KRW-BTC');
+  const btc=await fetchBacktestBars('KRW-BTC',count);
   $('backtestStatus').textContent='BTC 완료. 요청 간격을 지킨 뒤 ETH 데이터를 조회합니다…';
   await wait(12500);
-  const eth=await fetchBacktestBars('KRW-ETH');
+  const eth=await fetchBacktestBars('KRW-ETH',count);
   const series=[btc,eth],byTime=new Map();
   series.forEach(s=>s.bars.forEach((bar,i)=>{if(!byTime.has(bar.time))byTime.set(bar.time,{});byTime.get(bar.time)[s.market]={bar,index:i,ema:s.ema,rsi:s.rsi};}));
   const times=Array.from(byTime.keys()).sort();
@@ -296,7 +310,7 @@ async function runBacktest(){
    simulateFilter('EMA50 위',x=>x.ema50!=null&&x.close>x.ema50)
   ];
   const money=n=>(n>=0?'+':'')+won(n);
-  const comparisonHtml='<div class="safe-state" style="margin-top:14px"><b>전략 필터 비교 · 동일한 최근 200개 1시간봉</b><div class="small">세 전략 모두 EMA20 상승 진입, -2% 손절, +4% 익절, 20,000원 주문, 최대 2종목, 일일 손실 한도 및 수수료 조건을 동일하게 적용했습니다.</div><div style="overflow-x:auto"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:12px;margin-top:8px"><thead><tr><th>전략</th><th>거래</th><th>승률</th><th>순손익</th><th>최대 낙폭</th></tr></thead><tbody>'+comparisons.map(x=>'<tr><td>'+x.label+'</td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div></div>';
+  const comparisonHtml='<div class="safe-state" style="margin-top:14px"><b>전략 필터 비교 · 동일한 최근 '+count+'개 1시간봉</b><div class="small">세 전략 모두 EMA20 상승 진입, -2% 손절, +4% 익절, 20,000원 주문, 최대 2종목, 일일 손실 한도 및 수수료 조건을 동일하게 적용했습니다.</div><div style="overflow-x:auto"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:12px;margin-top:8px"><thead><tr><th>전략</th><th>거래</th><th>승률</th><th>순손익</th><th>최대 낙폭</th></tr></thead><tbody>'+comparisons.map(x=>'<tr><td>'+x.label+'</td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div></div>';
   const tradeRows=trades.slice().reverse().map(t=>{
    const duration=Math.max(0,t.exitIndex-t.entryIndex);
    return '<tr><td>'+t.coin+'</td><td>'+t.entryTime.slice(5,16).replace('T',' ')+'</td><td>'+won(t.entry)+'</td><td>'+t.reason+'<br>'+t.time.slice(5,16).replace('T',' ')+'</td><td class="'+(t.net>=0?'positive':'negative')+'">'+money(t.net)+'</td><td>'+ (t.entryRsi==null?'-':t.entryRsi.toFixed(1))+'</td><td>'+(t.emaSlope==null?'-':t.emaSlope.toFixed(3)+'%')+'</td><td>+'+t.mfe.toFixed(2)+'% / '+t.mae.toFixed(2)+'%</td><td>'+duration+'봉</td></tr>';
@@ -304,10 +318,10 @@ async function runBacktest(){
   $('backtestResults').innerHTML=comparisonHtml+'<div class="safe-state">공통 가상자금 200,000원 · 1회 20,000원 · 최대 2종목 · UTC 기준 일일 실현손실 -4,000원 도달 즉시 신규 진입 중단</div>'+byCoin.map(x=>'<div class="holding"><div><b>'+x.coin+'</b><div class="small">'+x.trades+'회 거래 · 승률 '+(x.trades?(x.wins/x.trades*100).toFixed(1):'0.0')+'% · 손절 '+x.stop+'회 / 익절 '+x.take+'회</div></div><div style="text-align:right"><b class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</b></div></div>').join('')+'<div class="small">총 '+trades.length+'회 거래 · 승률 '+(trades.length?(wins/trades.length*100).toFixed(1):'0.0')+'% · 최대 낙폭 '+maxDrawdown.toFixed(2)+'% · 손실 한도 도달일 '+dailyLimitDays.size+'일</div><div class="small" style="margin-top:12px"><b>거래별 상세 분석</b><br>RSI·EMA 기울기는 진입 직전 완료된 1시간봉 기준. 유리/불리 변동폭은 보유 중 캔들의 고가/저가 기준이며, 봉 내부 순서는 알 수 없어 손절·익절이 같은 봉에 닿으면 손절을 우선합니다.</div><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;min-width:760px;border-collapse:collapse;font-size:12px"><thead><tr><th>종목</th><th>진입 UTC</th><th>진입가</th><th>청산 사유·시각</th><th>순손익</th><th>진입 RSI</th><th>EMA 기울기</th><th>최대 유리/불리</th><th>보유</th></tr></thead><tbody>'+tradeRows+'</tbody></table></div>';
   $('backtestStatus').textContent='백테스트 완료 · 공통 가상자금 200,000원 · 합산 손익 '+money(net)+'. 매수·매도 수수료 각 0.05% 반영.';
  }catch(e){$('backtestStatus').textContent='백테스트 실패: '+(e&&e.message?e.message:String(e));}
- finally{backtestRunning=false;btn.disabled=false;refreshAll();}
+ finally{backtestRunning=false;$('backtestBtn').disabled=false;$('backtest500Btn').disabled=false;refreshAll();}
 }
 function message(t,ok=false){$('tradeMessage').textContent=t;$('tradeMessage').className='small '+(ok?'positive':'negative')}
-$('backtestBtn').onclick=runBacktest;
+$('backtestBtn').onclick=()=>runBacktest(200);$('backtest500Btn').onclick=()=>runBacktest(500);
 $('manualModeBtn').onclick=()=>{if(emergencyStopped)return;tradeMode='manual';localStorage.setItem('coinlab-mode-v1',tradeMode);renderControls();message('수동 모드로 전환했습니다.',true)};
 $('autoModeBtn').onclick=()=>{if(emergencyStopped)return;tradeMode='auto';localStorage.setItem('coinlab-mode-v1',tradeMode);renderControls();message('자동 모드를 선택했습니다. 전략 설정 전까지 자동 주문은 실행되지 않습니다.',true)};
 $('emergencyStopBtn').onclick=()=>{emergencyStopped=true;localStorage.setItem('coinlab-emergency-stop-v1','true');renderControls();message('긴급 정지: 자동·수동 거래가 모두 차단됐습니다. 보유 코인은 유지됩니다.',true)};
