@@ -319,6 +319,7 @@ async function runBacktest(count=1000){
   }
   const comparisons=[
    simulateFilter('기본 EMA20',()=>true),
+   simulateFilter('RSI 70 미만',x=>x.rsi!=null&&x.rsi<70),
    simulateFilter('RSI 45~65',x=>x.rsi>=45&&x.rsi<=65),
    simulateFilter('EMA50 위',x=>x.ema50!=null&&x.close>x.ema50)
   ];
@@ -328,7 +329,7 @@ async function runBacktest(count=1000){
    simulateFilter('익절 +4%',()=>true,4)
   ];
   const money=n=>(n>=0?'+':'')+won(n);
-  const comparisonHtml='<div class="safe-state" style="margin-top:14px"><b>전략 필터 비교 · 동일한 최근 '+count+'개 1시간봉</b><div class="small">세 전략 모두 EMA20 상승 진입, -2% 손절, +4% 익절, 20,000원 주문, 최대 2종목, 일일 손실 한도 및 수수료 조건을 동일하게 적용했습니다.</div><div style="overflow-x:auto"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:12px;margin-top:8px"><thead><tr><th>전략</th><th>거래</th><th>승률</th><th>순손익</th><th>최대 낙폭</th></tr></thead><tbody>'+comparisons.map(x=>'<tr><td>'+x.label+'</td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div></div>';
+  const comparisonHtml='<div class="safe-state" style="margin-top:14px"><b>전략 필터 비교 · 동일한 최근 '+count+'개 1시간봉</b><div class="small">네 전략 모두 EMA20 상승 진입, -2% 손절, +4% 익절, 20,000원 주문, 최대 2종목, UTC 일일 손실 한도 및 수수료 조건을 동일하게 적용했습니다. RSI 70 미만 전략은 진입 직전 완료된 1시간봉 RSI가 70 이상이면 신규 진입하지 않습니다.</div><div style="overflow-x:auto"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:12px;margin-top:8px"><thead><tr><th>전략</th><th>거래</th><th>승률</th><th>순손익</th><th>최대 낙폭</th></tr></thead><tbody>'+comparisons.map(x=>'<tr><td>'+x.label+'</td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div></div>';
   const targetHtml='<div class="safe-state" style="margin-top:14px"><b>익절 목표 비교 · 기본 EMA20 진입 / 손절 -2% 고정</b><div class="small">동일한 최근 '+count+'개 1시간봉, 공통 가상자금 200,000원, 20,000원 주문, 최대 2종목, 수수료 각 0.05%, UTC 일일 손실 한도 -4,000원. 익절 목표만 변경한 비교입니다.</div><div style="overflow-x:auto"><table style="width:100%;min-width:390px;border-collapse:collapse;font-size:12px;margin-top:8px"><thead><tr><th>익절 목표</th><th>거래</th><th>승률</th><th>순손익</th><th>최대 낙폭</th></tr></thead><tbody>'+targetComparisons.map(x=>'<tr><td>'+x.label+'</td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('')+'</tbody></table></div></div>';
   const tradeRows=trades.slice().reverse().map(t=>{
    const duration=Math.max(0,t.exitIndex-t.entryIndex);
