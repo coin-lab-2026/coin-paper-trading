@@ -54,7 +54,35 @@ async function getMarkets(){
  try{const r=await fetch('https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-ETH',{cache:'no-store'});if(!r.ok)throw Error('시세 API 응답 오류');const data=await r.json();data.forEach(x=>{prices[x.market]=x.trade_price;changes[x.market]=x.signed_change_rate*100;const id=x.market==='KRW-BTC'?'btc':'eth';$(id+'Price').textContent=won(x.trade_price);$(id+'Change').textContent=pct(x.signed_change_rate*100)+' · 24시간';$(id+'Change').className='change '+(x.signed_change_rate>=0?'positive':'negative')});$('marketStatus').textContent='실시간 시세 연결됨';$('marketStatus').className='status';$('updated').textContent='최근 업데이트: '+new Date().toLocaleTimeString('ko-KR')+' · 15초마다 자동 갱신';render();}catch(e){$('marketStatus').textContent='시세 연결 실패';$('marketStatus').className='status error';$('updated').textContent='네트워크 또는 API 연결을 확인해 주세요.'}
 }
 async function getAnalysis(m){
- try{const r=await fetch('https://api.upbit.com/v1/candles/minutes/60?market='+m+'&count=30',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();if(d.length<20)throw Error();const closes=d.map(x=>x.trade_price).reverse();let ema=closes.slice(0,20).reduce((a,b)=>a+b,0)/20;const k=2/21;for(let i=20;i<closes.length;i++)ema=closes[i]*k+ema*(1-k);const price=prices[m]||closes[closes.length-1];const diff=(price/ema-1)*100;const signal=diff>0.5?'상승 우위 참고':diff<-.5?'하락 우위 참고':'중립 구간';const id=m==='KRW-BTC'?'btc':'eth';$(id+'Signal').textContent=signal+' · EMA20 '+won(ema);$(id+'Signal').className='signal '+(diff>.5?'positive':diff<-.5?'negative':'neutral');$(id+'AnalysisText').textContent='현재가와 EMA20 차이 '+pct(diff)+'. 1시간봉 30개 기준 단순 지표입니다.';}catch(e){const id=m==='KRW-BTC'?'btc':'eth';$(id+'Signal').textContent='분석 데이터 조회 실패';const detail=e?(String(e.name||'오류')+': '+String(e.message||e)):'오류 객체 없음';$(id+'AnalysisText').textContent='조회 오류: '+detail+'. 잠시 후 다시 시도해 주세요.'}
+ const id=m==='KRW-BTC'?'btc':'eth';
+ const url='https://api.upbit.com/v1/candles/minutes/60?market='+encodeURIComponent(m)+'&count=30';
+ try{
+  const r=await fetch(url,{cache:'no-store'});
+  const raw=await r.text();
+  let d;
+  try{d=JSON.parse(raw)}catch(parseError){throw new Error('응답 형식 오류 (HTTP '+r.status+'): '+raw.slice(0,140))}
+  if(!r.ok){
+   const apiMessage=d&&d.error&&d.error.message?d.error.message:raw.slice(0,140);
+   throw new Error('업비트 HTTP '+r.status+(apiMessage?' · '+apiMessage:''));
+  }
+  if(!Array.isArray(d))throw new Error('캔들 데이터가 배열이 아닙니다: '+JSON.stringify(d).slice(0,140));
+  if(d.length<20)throw new Error('캔들 데이터 부족: '+d.length+'개 수신 (20개 이상 필요)');
+  const closes=d.map(x=>Number(x.trade_price)).reverse();
+  if(closes.some(x=>!Number.isFinite(x)))throw new Error('캔들 종가 데이터가 올바르지 않습니다');
+  let ema=closes.slice(0,20).reduce((a,b)=>a+b,0)/20;
+  const k=2/21;
+  for(let i=20;i<closes.length;i++)ema=closes[i]*k+ema*(1-k);
+  const price=prices[m]||closes[closes.length-1];
+  const diff=(price/ema-1)*100;
+  const signal=diff>0.5?'상승 우위 참고':diff<-.5?'하락 우위 참고':'중립 구간';
+  $(id+'Signal').textContent=signal+' · EMA20 '+won(ema);
+  $(id+'Signal').className='signal '+(diff>.5?'positive':diff<-.5?'negative':'neutral');
+  $(id+'AnalysisText').textContent='현재가와 EMA20 차이 '+pct(diff)+'. 1시간봉 '+d.length+'개 기준 단순 지표입니다.';
+ }catch(e){
+  const detail=e&&e.message?e.message:String(e);
+  $(id+'Signal').textContent='분석 데이터 조회 실패';
+  $(id+'AnalysisText').textContent='조회 오류: '+detail+' · 네트워크/CORS/요청 제한 여부를 확인 중입니다.';
+ }
 }
 function message(t,ok=false){$('tradeMessage').textContent=t;$('tradeMessage').className='small '+(ok?'positive':'negative')}
 $('buyBtn').onclick=()=>{const m=$('market').value,amount=Number($('amount').value),p=prices[m];if(!p)return message('시세를 먼저 불러와 주세요.');if(!Number.isFinite(amount)||amount<5000)return message('매수 금액은 5,000원 이상 입력해 주세요.');const cost=amount*(1+FEE);if(cost>state.cash)return message('가상 보유 현금이 부족합니다.');const qty=amount/p,h=state.holdings[m],newQty=h.qty+qty;h.avg=(h.avg*h.qty+amount)/newQty;h.qty=newQty;state.cash-=cost;state.history.unshift({side:'매수',coin:m.slice(4),qty,price:p,amount,fee:amount*FEE,time:new Date().toLocaleString('ko-KR')});save();render();message('가상 매수가 완료됐습니다. 실제 주문은 발생하지 않았습니다.',true)};
