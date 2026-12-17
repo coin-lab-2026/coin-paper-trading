@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>AI 코인 모의매매</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--line:#26354b;--muted:#91a2ba;--text:#edf3fb;--green:#35c98a;--red:#ff6b75;--blue:#78aaff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#101b2d,#0b1220 260px);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px calc(28px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto}.top{padding:24px 4px 18px}.eyebrow{color:var(--blue);font-size:12px;font-weight:700;letter-spacing:.12em}.top h1{margin:7px 0;font-size:25px}.sub,.muted{color:var(--muted)}.sub{font-size:13px;line-height:1.5}
+.notice{border:1px solid #3b5878;background:#13253a;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:15px;margin-bottom:11px;min-width:0}.wide{grid-column:1/-1}.label{font-size:12px;color:var(--muted)}.value{font-size:22px;font-weight:750;margin-top:7px;letter-spacing:-.03em}.small{font-size:12px;color:var(--muted);margin-top:6px}.section{font-size:17px;margin:4px 0 12px}.coin{display:flex;justify-content:space-between;align-items:center;gap:8px}.coin h3{margin:0;font-size:15px}.price{font-weight:750;font-size:18px;margin-top:8px}.change{font-size:12px;margin-top:4px}.positive{color:var(--green)}.negative{color:var(--red)}.neutral{color:var(--muted)}
+button,input{font:inherit}button{border:0;border-radius:10px;padding:12px 14px;font-weight:700;cursor:pointer;background:#263b59;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}.primary{background:#2764c5}.buy{background:#176b50}.sell{background:#8a3542}.ghost{background:#26354b}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.field{width:100%;background:#0d1727;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--text);margin:7px 0 10px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.holding{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);gap:8px}.holding:last-child{border:0}.history{font-size:13px}.history-item{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.history-item:last-child{border:0}.pill{font-size:11px;padding:4px 8px;border-radius:20px;background:#26354b;color:#c8d7ea}.signal{font-weight:750;margin:8px 0}.footer{font-size:11px;color:var(--muted);line-height:1.6;padding:10px 3px 20px}.status{font-size:12px;color:var(--muted)}.status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}.status.error:before{background:var(--red)}
+@media(min-width:600px){.value{font-size:25px}.grid{gap:12px}.card{padding:18px}}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="eyebrow">COIN LAB · PAPER TRADING</div><h1>AI 코인 모의매매</h1><div class="sub">업비트 공개 시세 기반 · 가상자금 200,000원 · 실제 주문 없음</div></header>
+<div class="notice"><b>안전 모드</b><br>이 앱은 공개 시세만 조회하고 거래는 이 기기 안에서 가상으로 기록합니다. 업비트 로그인이나 API 키가 필요하지 않으며 실제 매수·매도·출금은 하지 않습니다.</div>
+<div class="grid">
+ <section class="card"><div class="label">가상 보유 현금</div><div class="value" id="cash">₩200,000</div></section>
+ <section class="card"><div class="label">총 평가금액</div><div class="value" id="total">₩200,000</div></section>
+ <section class="card"><div class="label">누적 손익</div><div class="value" id="pnl">₩0</div><div class="small" id="pnlRate">수수료 반영 전 기준 대비</div></section>
+ <section class="card"><div class="label">보유 코인 평가액</div><div class="value" id="coinValue">₩0</div></section>
+</div>
+<section class="card"><div class="coin"><h3 class="section">시장 시세</h3><span class="status" id="marketStatus">시세 연결 중</span></div>
+<div class="grid">
+ <div><div class="label">비트코인 · BTC</div><div class="price" id="btcPrice">불러오는 중</div><div class="change" id="btcChange">-</div></div>
+ <div><div class="label">이더리움 · ETH</div><div class="price" id="ethPrice">불러오는 중</div><div class="change" id="ethChange">-</div></div>
+</div><div class="small" id="updated">최근 업데이트: - · 15초마다 자동 갱신</div></section>
+<section class="card"><h2 class="section">모의 주문</h2><div class="label">거래할 코인</div><select class="field" id="market"><option value="KRW-BTC">비트코인 (BTC)</option><option value="KRW-ETH">이더리움 (ETH)</option></select><div class="label">매수 금액 (원)</div><input class="field" id="amount" type="number" inputmode="numeric" min="5000" step="1000" value="10000" placeholder="최소 5,000원"><div class="actions"><button class="buy" id="buyBtn">가상 매수</button><button class="sell" id="sellBtn">전량 가상 매도</button></div><div class="small">모의 수수료 0.05% 가정 · 최소 주문금액 5,000원</div><div id="tradeMessage" class="small" role="status"></div></section>
+<section class="card"><h2 class="section">보유 자산</h2><div id="holdings"><div class="muted">아직 보유 코인이 없습니다.</div></div></section>
+<section class="card"><h2 class="section">시장 흐름 참고 분석</h2><div class="label">BTC / 1시간봉 EMA20 기준</div><div class="signal" id="btcSignal">분석 데이터 수집 중</div><div class="small" id="analysisText">이 신호는 기술적 지표를 이용한 참고 정보이며 AI 예측이나 투자 권유가 아닙니다.</div><div class="divider"></div><div class="label" style="margin-top:12px">ETH / 1시간봉 EMA20 기준</div><div class="signal" id="ethSignal">분석 데이터 수집 중</div><div class="small" id="ethAnalysisText">충분한 캔들 데이터가 모이면 표시됩니다.</div></section>
+<section class="card"><div class="row"><h2 class="section" style="flex:1">거래 기록</h2><button class="ghost" id="resetBtn" style="flex:0 0 auto;padding:9px 11px">계좌 초기화</button></div><div id="history" class="history"><div class="muted">거래 기록이 없습니다.</div></div></section>
+<div class="footer">데이터: 업비트 공개 API. 앱을 닫거나 브라우저 데이터를 삭제하면 이 기기에 저장된 모의 계좌 정보가 사라질 수 있습니다. 초기화는 이 브라우저의 가상 거래 기록만 삭제합니다. 이 버전의 분석은 규칙 기반 기초 지표이며, 생성형 AI 모델이나 24시간 백그라운드 실행은 아직 연결되어 있지 않습니다.</div>
+</main>
+<script>
+const START=200000,FEE=.0005,KEY='coinlab-paper-v1';
+const $=id=>document.getElementById(id);
+const won=n=>'₩'+Math.round(n).toLocaleString('ko-KR');
+const pct=n=>(n>=0?'+':'')+n.toFixed(2)+'%';
+let prices={},changes={},candles={},state={cash:START,holdings:{'KRW-BTC':{qty:0,avg:0},'KRW-ETH':{qty:0,avg:0}},history:[]};
+try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved&&Number.isFinite(saved.cash)&&saved.holdings&&Array.isArray(saved.history))state=saved}catch(e){}
+function save(){localStorage.setItem(KEY,JSON.stringify(state))}
+function totalValue(){return state.cash+Object.keys(state.holdings).reduce((s,m)=>s+state.holdings[m].qty*(prices[m]||0),0)}
+function render(){
+ $('cash').textContent=won(state.cash);$('total').textContent=won(totalValue());
+ const coin=totalValue()-state.cash,pnl=totalValue()-START;$('coinValue').textContent=won(coin);$('pnl').textContent=(pnl>=0?'+':'')+won(pnl);$('pnl').className='value '+(pnl>=0?'positive':'negative');$('pnlRate').textContent=pct(pnl/START*100)+' (초기자금 대비)';
+ $('holdings').innerHTML=Object.entries(state.holdings).map(([m,h])=>{const p=prices[m]||0,v=h.qty*p;return '<div class="holding"><div><b>'+(m==='KRW-BTC'?'BTC':'ETH')+'</b><div class="small">'+h.qty.toFixed(8)+'개 · 평균 '+won(h.avg)+'</div></div><div style="text-align:right"><b>'+won(v)+'</b><div class="small">'+(p?((p-h.avg)/h.avg*100).toFixed(2)+'%':'시세 대기')+'</div></div></div>'}).join('');
+ $('history').innerHTML=state.history.length?state.history.slice(0,30).map(t=>'<div class="history-item"><div><b class="'+(t.side==='매수'?'positive':'negative')+'">'+t.side+' '+t.coin+'</b><div class="small">'+t.time+' · '+t.qty.toFixed(8)+'개 @ '+won(t.price)+'</div></div><div style="text-align:right">'+won(t.amount)+'<div class="small">수수료 '+won(t.fee)+'</div></div></div>').join(''):'<div class="muted">거래 기록이 없습니다.</div>';
+}
+async function getMarkets(){
+ try{const r=await fetch('https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-ETH',{cache:'no-store'});if(!r.ok)throw Error('시세 API 응답 오류');const data=await r.json();data.forEach(x=>{prices[x.market]=x.trade_price;changes[x.market]=x.signed_change_rate*100;const id=x.market==='KRW-BTC'?'btc':'eth';$(id+'Price').textContent=won(x.trade_price);$(id+'Change').textContent=pct(x.signed_change_rate*100)+' · 24시간';$(id+'Change').className='change '+(x.signed_change_rate>=0?'positive':'negative')});$('marketStatus').textContent='실시간 시세 연결됨';$('marketStatus').className='status';$('updated').textContent='최근 업데이트: '+new Date().toLocaleTimeString('ko-KR')+' · 15초마다 자동 갱신';render();}catch(e){$('marketStatus').textContent='시세 연결 실패';$('marketStatus').className='status error';$('updated').textContent='네트워크 또는 API 연결을 확인해 주세요.'}
+}
+async function getAnalysis(m){
+ try{const r=await fetch('https://api.upbit.com/v1/candles/minutes/60?market='+m+'&count=30',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();if(d.length<20)throw Error();const closes=d.map(x=>x.trade_price).reverse();let ema=closes.slice(0,20).reduce((a,b)=>a+b,0)/20;const k=2/21;for(let i=20;i<closes.length;i++)ema=closes[i]*k+ema*(1-k);const price=prices[m]||closes[closes.length-1];const diff=(price/ema-1)*100;const signal=diff>0.5?'상승 우위 참고':diff<-.5?'하락 우위 참고':'중립 구간';const id=m==='KRW-BTC'?'btc':'eth';$(id+'Signal').textContent=signal+' · EMA20 '+won(ema);$(id+'Signal').className='signal '+(diff>.5?'positive':diff<-.5?'negative':'neutral');$(id+'AnalysisText').textContent='현재가와 EMA20 차이 '+pct(diff)+'. 1시간봉 30개 기준 단순 지표입니다.';}catch(e){const id=m==='KRW-BTC'?'btc':'eth';$(id+'Signal').textContent='분석 데이터 조회 실패';$(id+'AnalysisText').textContent='잠시 후 다시 시도해 주세요.'}
+}
+function message(t,ok=false){$('tradeMessage').textContent=t;$('tradeMessage').className='small '+(ok?'positive':'negative')}
+$('buyBtn').onclick=()=>{const m=$('market').value,amount=Number($('amount').value),p=prices[m];if(!p)return message('시세를 먼저 불러와 주세요.');if(!Number.isFinite(amount)||amount<5000)return message('매수 금액은 5,000원 이상 입력해 주세요.');const cost=amount*(1+FEE);if(cost>state.cash)return message('가상 보유 현금이 부족합니다.');const qty=amount/p,h=state.holdings[m],newQty=h.qty+qty;h.avg=(h.avg*h.qty+amount)/newQty;h.qty=newQty;state.cash-=cost;state.history.unshift({side:'매수',coin:m.slice(4),qty,price:p,amount,fee:amount*FEE,time:new Date().toLocaleString('ko-KR')});save();render();message('가상 매수가 완료됐습니다. 실제 주문은 발생하지 않았습니다.',true)};
+$('sellBtn').onclick=()=>{const m=$('market').value,p=prices[m],h=state.holdings[m];if(!p)return message('시세를 먼저 불러와 주세요.');if(!h.qty)return message('매도할 보유 수량이 없습니다.');const qty=h.qty,amount=qty*p,fee=amount*FEE;state.cash+=amount-fee;state.history.unshift({side:'매도',coin:m.slice(4),qty,price:p,amount,fee,time:new Date().toLocaleString('ko-KR')});h.qty=0;h.avg=0;save();render();message('가상 전량 매도가 완료됐습니다. 실제 주문은 발생하지 않았습니다.',true)};
+$('resetBtn').onclick=()=>{if(!confirm('이 기기의 모의 계좌와 거래 기록을 모두 초기화할까요?'))return;state={cash:START,holdings:{'KRW-BTC':{qty:0,avg:0},'KRW-ETH':{qty:0,avg:0}},history:[]};save();render();message('가상 계좌를 초기화했습니다.',true)};
+render();getMarkets();getAnalysis('KRW-BTC');getAnalysis('KRW-ETH');setInterval(getMarkets,15000);setInterval(()=>{getAnalysis('KRW-BTC');getAnalysis('KRW-ETH')},60000);
+</script></body></html>
