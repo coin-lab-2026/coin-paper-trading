@@ -154,27 +154,40 @@ async function getAnalysis(m){
   $(id+'AnalysisText').textContent='조회 오류: '+detail+' · 네트워크/CORS/요청 제한 여부를 확인 중입니다.';
  }
 }
-async function fetchBacktestBars(m,count=200){
- // Upbit minute-candle API returns at most 200 bars per request. Page backward to collect 500.
- let rawBars=[],cursor=null;
- while(rawBars.length<count){
+async function fetchBacktestBars(m,count=1000){
+ // Upbit returns at most 200 hourly candles per request. Guard pagination and network stalls.
+ let rawBars=[],cursor=null,lastOldest=null,requestNo=0;
+ const label=m==='KRW-BTC'?'BTC':'ETH';
+ const totalRequests=Math.ceil(count/200);
+ while(rawBars.length<count&&requestNo<totalRequests+2){
   await waitForUpbitSlot();
   const batch=Math.min(200,count-rawBars.length);
   let url='https://api.upbit.com/v1/candles/minutes/60?market='+encodeURIComponent(m)+'&count='+batch;
   if(cursor)url+='&to='+encodeURIComponent(cursor);
-  const r=await fetch(url,{cache:'no-store'});
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),25000);
+  let r;
+  try{r=await fetch(url,{cache:'no-store',signal:controller.signal});}
+  catch(e){if(e&&e.name==='AbortError')throw new Error(label+' 캔들 조회 시간 초과(25초). 네트워크 상태를 확인하고 다시 실행해 주세요.');throw new Error(label+' 네트워크 오류: '+(e&&e.message?e.message:String(e)));}
+  finally{clearTimeout(timeoutId);}
+  requestNo++;
   if(r.status===429){deferUpbitAfter429();throw new Error('업비트 요청 제한(429). 2분 뒤 다시 시도해 주세요.');}
   const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error('캔들 응답 형식 오류: '+raw.slice(0,100));}
   if(!r.ok)throw new Error('업비트 HTTP '+r.status+' '+(data&&data.error&&data.error.message?data.error.message:''));
-  if(!Array.isArray(data)||data.length===0)throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다. '+raw.slice(0,100));
-  rawBars=rawBars.concat(data);
+  if(!Array.isArray(data)||data.length===0)throw new Error(label+' 캔들 데이터가 더 이상 없습니다. '+raw.slice(0,100));
   const oldest=data[data.length-1].candle_date_time_utc;
-  cursor=oldest+'Z';
+  if(!oldest||oldest===lastOldest)throw new Error(label+' 과거 캔들 페이지 이동이 멈췄습니다. 잠시 후 다시 시도해 주세요.');
+  lastOldest=oldest;
+  rawBars=rawBars.concat(data);
+  // Move just before the oldest candle to prevent a repeated inclusive boundary.
+  cursor=new Date(new Date(oldest+'Z').getTime()-1000).toISOString().replace('.000Z','Z');
+  $('backtestStatus').textContent=label+' 과거 캔들 조회 중… '+Math.min(rawBars.length,count)+' / '+count+'개 ('+requestNo+'회차)';
   if(data.length<batch)break;
  }
  const unique=new Map();rawBars.forEach(x=>unique.set(x.candle_date_time_utc,x));
  const data=Array.from(unique.values()).sort((a,b)=>a.candle_date_time_utc.localeCompare(b.candle_date_time_utc)).slice(-count);
- if(data.length<Math.min(count,50))throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다: '+data.length+'개');
+ if(data.length<Math.min(count,50))throw new Error(label+' 캔들 데이터가 부족합니다: '+data.length+'개');
+ if(data.length<count)throw new Error(label+' 캔들 '+data.length+'개만 조회됐습니다. 네트워크/API 응답을 확인하고 다시 시도해 주세요.');
  const bars=data.map(x=>({time:x.candle_date_time_utc,open:Number(x.opening_price),high:Number(x.high_price),low:Number(x.low_price),close:Number(x.trade_price)}));
  if(bars.some(b=>!b.time||![b.open,b.high,b.low,b.close].every(Number.isFinite)))throw new Error('캔들 가격 또는 시간 데이터가 올바르지 않습니다.');
  const k=2/21,ema=[];let e=bars.slice(0,20).reduce((a,b)=>a+b.close,0)/20;
@@ -196,7 +209,7 @@ async function runBacktest(count=1000){
   $('backtestBtn').disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
  try{
   const btc=await fetchBacktestBars('KRW-BTC',count);
-  $('backtestStatus').textContent='BTC 완료. 요청 간격을 지킨 뒤 ETH 데이터를 조회합니다…';
+  $('backtestStatus').textContent='BTC 1,000개 완료. 요청 간격을 지킨 뒤 ETH 조회를 시작합니다…';
   await wait(12500);
   const eth=await fetchBacktestBars('KRW-ETH',count);
   const series=[btc,eth],byTime=new Map();
