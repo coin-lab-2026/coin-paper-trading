@@ -96,10 +96,15 @@ async function getAnalysis(m){
   for(let i=20;i<closes.length;i++)ema=closes[i]*k+ema*(1-k);
   const price=prices[m]||closes[closes.length-1];
   const diff=(price/ema-1)*100;
-  const signal=diff>0.5?'상승 우위 참고':diff<-.5?'하락 우위 참고':'중립 구간';
+  const previousCloses=closes.slice(0,-1);
+  let previousEma=previousCloses.slice(0,20).reduce((a,b)=>a+b,0)/20;
+  for(let i=20;i<previousCloses.length;i++)previousEma=previousCloses[i]*k+previousEma*(1-k);
+  const emaRising=ema>previousEma;
+  const entryReady=price>ema&&emaRising;
+  const signal=entryReady?'매수 조건 충족 · 추세 확인':diff<-.5?'하락 우위 참고':'매수 대기';
   $(id+'Signal').textContent=signal+' · EMA20 '+won(ema);
-  $(id+'Signal').className='signal '+(diff>.5?'positive':diff<-.5?'negative':'neutral');
-  $(id+'AnalysisText').textContent='현재가와 EMA20 차이 '+pct(diff)+'. 1시간봉 '+d.length+'개 기준 단순 지표입니다.';
+  $(id+'Signal').className='signal '+(entryReady?'positive':diff<-.5?'negative':'neutral');
+  $(id+'AnalysisText').textContent='현재가와 EMA20 차이 '+pct(diff)+'. EMA20 '+(emaRising?'상승':'하락 또는 보합')+'. '+(entryReady?'가격이 EMA20 위이고 EMA20도 상승 중입니다.':'두 매수 조건을 모두 충족하지 않았습니다.')+' 1시간봉 '+d.length+'개 기준. 자동 주문은 아직 실행하지 않습니다.';
  }catch(e){
   const detail=e&&e.message?e.message:String(e);
   $(id+'Signal').textContent='분석 데이터 조회 실패';
