@@ -96,5 +96,18 @@ function message(t,ok=false){$('tradeMessage').textContent=t;$('tradeMessage').c
 $('buyBtn').onclick=()=>{const m=$('market').value,amount=Number($('amount').value),p=prices[m];if(!p)return message('시세를 먼저 불러와 주세요.');if(!Number.isFinite(amount)||amount<5000)return message('매수 금액은 5,000원 이상 입력해 주세요.');const cost=amount*(1+FEE);if(cost>state.cash)return message('가상 보유 현금이 부족합니다.');const qty=amount/p,h=state.holdings[m],newQty=h.qty+qty;h.avg=(h.avg*h.qty+amount)/newQty;h.qty=newQty;state.cash-=cost;state.history.unshift({side:'매수',coin:m.slice(4),qty,price:p,amount,fee:amount*FEE,time:new Date().toLocaleString('ko-KR')});save();render();message('가상 매수가 완료됐습니다. 실제 주문은 발생하지 않았습니다.',true)};
 $('sellBtn').onclick=()=>{const m=$('market').value,p=prices[m],h=state.holdings[m];if(!p)return message('시세를 먼저 불러와 주세요.');if(!h.qty)return message('매도할 보유 수량이 없습니다.');const qty=h.qty,amount=qty*p,fee=amount*FEE;state.cash+=amount-fee;state.history.unshift({side:'매도',coin:m.slice(4),qty,price:p,amount,fee,time:new Date().toLocaleString('ko-KR')});h.qty=0;h.avg=0;save();render();message('가상 전량 매도가 완료됐습니다. 실제 주문은 발생하지 않았습니다.',true)};
 $('resetBtn').onclick=()=>{if(!confirm('이 기기의 모의 계좌와 거래 기록을 모두 초기화할까요?'))return;state={cash:START,holdings:{'KRW-BTC':{qty:0,avg:0},'KRW-ETH':{qty:0,avg:0}},history:[]};save();render();message('가상 계좌를 초기화했습니다.',true)};
-render();getMarkets();getAnalysis('KRW-BTC');getAnalysis('KRW-ETH');setInterval(getMarkets,15000);setInterval(()=>{getAnalysis('KRW-BTC');getAnalysis('KRW-ETH')},60000);
+render();
+// Upbit browser-origin quotation requests can be limited to 1 request per 10 seconds.
+// Serialize every public API call with a safety margin; never burst ticker/candle requests.
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function refreshAll(){
+ await getMarkets();
+ await wait(10500);
+ await getAnalysis('KRW-BTC');
+ await wait(10500);
+ await getAnalysis('KRW-ETH');
+ await wait(10500);
+ refreshAll();
+}
+refreshAll();
 </script></body></html>
