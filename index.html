@@ -33,9 +33,10 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:12px 14px;f
 <section class="card"><h2 class="section">모의 주문</h2><div class="label">거래할 코인</div><select class="field" id="market"><option value="KRW-BTC">비트코인 (BTC)</option><option value="KRW-ETH">이더리움 (ETH)</option></select><div class="label">매수 금액 (원)</div><input class="field" id="amount" type="number" inputmode="numeric" min="5000" step="1000" value="10000" placeholder="최소 5,000원"><div class="actions"><button class="buy" id="buyBtn">가상 매수</button><button class="sell" id="sellBtn">전량 가상 매도</button></div><div class="small">모의 수수료 0.05% 가정 · 최소 주문금액 5,000원</div><div id="tradeMessage" class="small" role="status"></div></section>
 <section class="card"><h2 class="section">보유 자산</h2><div id="holdings"><div class="muted">아직 보유 코인이 없습니다.</div></div></section>
 <section class="card"><h2 class="section">전략 엔진 · 1차 판단</h2><div class="safe-state">현재는 신호와 위험 기준을 관찰하는 검증 단계입니다. 자동 주문은 실행하지 않습니다.</div><div class="holding"><div><b>진입 조건</b><div class="small">현재가가 EMA20 위 + EMA20 상승</div></div><span class="pill">두 조건 모두 필요</span></div><div class="holding"><div><b>손절 감시</b><div class="small">평균 매수가 대비 -2%</div></div><span class="pill">보유 시 적용</span></div><div class="holding"><div><b>익절 감시</b><div class="small">평균 매수가 대비 +4%</div></div><span class="pill">보유 시 적용</span></div><div class="holding"><div><b>위험 한도</b><div class="small">1회 20,000원 · 하루 손실 4,000원 · 최대 2종목</div></div><span class="pill">초기 테스트 기준</span></div><div id="strategyStatus" class="small" style="margin-top:10px">시장 데이터를 기다리는 중입니다.</div></section>
+<section class="card"><h2 class="section">과거 데이터 백테스트</h2><div class="safe-state">최근 200개 1시간봉으로 EMA20 진입, -2% 손절, +4% 익절 규칙을 과거에 적용해 봅니다. 가상 주문이나 실제 주문은 발생하지 않습니다.</div><button class="primary" id="backtestBtn" style="width:100%;margin-top:10px">BTC·ETH 백테스트 실행</button><div id="backtestStatus" class="small">실행 시 업비트 공개 캔들 데이터를 순차 조회합니다. 요청 제한으로 약 15~30초 이상 걸릴 수 있습니다.</div><div id="backtestResults" style="margin-top:8px"></div></section>
 <section class="card"><h2 class="section">시장 흐름 참고 분석</h2><div class="label">BTC / 1시간봉 EMA20 기준</div><div class="signal" id="btcSignal">분석 데이터 수집 중</div><div class="small" id="btcAnalysisText">이 신호는 기술적 지표를 이용한 참고 정보이며 AI 예측이나 투자 권유가 아닙니다.</div><div class="divider"></div><div class="label" style="margin-top:12px">ETH / 1시간봉 EMA20 기준</div><div class="signal" id="ethSignal">분석 데이터 수집 중</div><div class="small" id="ethAnalysisText">충분한 캔들 데이터가 모이면 표시됩니다.</div></section>
 <section class="card"><div class="row"><h2 class="section" style="flex:1">거래 기록</h2><button class="ghost" id="resetBtn" style="flex:0 0 auto;padding:9px 11px">계좌 초기화</button></div><div id="history" class="history"><div class="muted">거래 기록이 없습니다.</div></div></section>
-<div class="footer">데이터: 업비트 공개 API. 앱을 닫거나 브라우저 데이터를 삭제하면 이 기기에 저장된 모의 계좌 정보가 사라질 수 있습니다. 초기화는 이 브라우저의 가상 거래 기록만 삭제합니다. 이 버전의 분석은 규칙 기반 기초 지표이며, 생성형 AI 모델이나 24시간 백그라운드 실행은 아직 연결되어 있지 않습니다.</div>
+<div class="footer">데이터: 업비트 공개 API. 앱을 닫거나 브라우저 데이터를 삭제하면 이 기기에 저장된 모의 계좌 정보가 사라질 수 있습니다. 초기화는 이 브라우저의 가상 거래 기록만 삭제합니다. 이 버전의 분석은 규칙 기반 기초 지표이며, 생성형 AI 모델이나 24시간 백그라운드 실행은 아직 연결되어 있지 않습니다. 백테스트는 최근 200개 1시간봉의 단순 시뮬레이션으로 일일 손실한도·실제 체결 지연·슬리피지는 반영하지 않습니다.</div>
 </main>
 <script>
 const START=200000,FEE=.0005,KEY='coinlab-paper-v1';
@@ -150,7 +151,50 @@ async function getAnalysis(m){
   $(id+'AnalysisText').textContent='조회 오류: '+detail+' · 네트워크/CORS/요청 제한 여부를 확인 중입니다.';
  }
 }
+async function runOneBacktest(m){
+ await waitForUpbitSlot();
+ const r=await fetch('https://api.upbit.com/v1/candles/minutes/60?market='+encodeURIComponent(m)+'&count=200',{cache:'no-store'});
+ if(r.status===429){deferUpbitAfter429();throw new Error('업비트 요청 제한(429). 2분 뒤 다시 시도해 주세요.');}
+ const raw=await r.text();let data;try{data=JSON.parse(raw)}catch(e){throw new Error('캔들 응답 형식 오류: '+raw.slice(0,100));}
+ if(!r.ok)throw new Error('업비트 HTTP '+r.status+' '+(data&&data.error&&data.error.message?data.error.message:''));
+ if(!Array.isArray(data)||data.length<50)throw new Error((m==='KRW-BTC'?'BTC':'ETH')+' 캔들 데이터가 부족합니다.');
+ const bars=data.slice().reverse();
+ const closes=bars.map(x=>Number(x.trade_price));
+ const k=2/21,ema=[];let e=closes.slice(0,20).reduce((a,b)=>a+b,0)/20;
+ for(let i=0;i<closes.length;i++){if(i===19)ema[i]=e;else if(i>=20){e=closes[i]*k+e*(1-k);ema[i]=e;}else ema[i]=null;}
+ let cash=100000,position=null,trades=[],equityPeak=100000,maxDrawdown=0;
+ for(let i=21;i<bars.length;i++){
+  const b=bars[i],open=Number(b.opening_price),high=Number(b.high_price),low=Number(b.low_price),close=Number(b.trade_price);
+  if(position){
+   const stop=position.entry*.98,take=position.entry*1.04;
+   let exit=null,reason='';
+   if(low<=stop){exit=stop;reason='손절';}
+   else if(high>=take){exit=take;reason='익절';}
+   if(exit!==null){const gross=position.qty*exit,fee=gross*FEE;cash+=gross-fee;const net=(exit-position.entry)*position.qty-position.entry*position.qty*FEE-fee;trades.push({net,reason});position=null;}
+  }
+  if(!position&&ema[i-1]&&ema[i-2]&&closes[i-1]>ema[i-1]&&ema[i-1]>ema[i-2]&&cash>=20000*(1+FEE)){
+   const qty=20000/open;cash-=20000*(1+FEE);position={entry:open,qty};
+  }
+  const equity=cash+(position?position.qty*close:0);equityPeak=Math.max(equityPeak,equity);maxDrawdown=Math.max(maxDrawdown,(equityPeak-equity)/equityPeak*100);
+ }
+ if(position){const last=Number(bars[bars.length-1].trade_price),gross=position.qty*last,fee=gross*FEE;cash+=gross-fee;trades.push({net:(last-position.entry)*position.qty-position.entry*position.qty*FEE-fee,reason:'기간 종료 청산'});}
+ const net=cash-100000,wins=trades.filter(t=>t.net>0).length;
+ return {coin:m==='KRW-BTC'?'BTC':'ETH',bars:bars.length,trades:trades.length,wins,net,returnPct:net/100000*100,winRate:trades.length?wins/trades.length*100:0,maxDrawdown,stop:trades.filter(t=>t.reason==='손절').length,take:trades.filter(t=>t.reason==='익절').length};
+}
+async function runBacktest(){
+ const btn=$('backtestBtn');btn.disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
+ try{
+  const btc=await runOneBacktest('KRW-BTC');$('backtestStatus').textContent='BTC 완료. API 요청 간격을 지킨 뒤 ETH 데이터를 조회합니다…';
+  await wait(12500);
+  const eth=await runOneBacktest('KRW-ETH');
+  const all=[btc,eth];
+  $('backtestResults').innerHTML=all.map(x=>'<div class="holding"><div><b>'+x.coin+'</b><div class="small">'+x.bars+'개 1시간봉 · '+x.trades+'회 거래 · 승률 '+x.winRate.toFixed(1)+'% · 손절 '+x.stop+'회 / 익절 '+x.take+'회</div><div class="small">최대 낙폭 '+x.maxDrawdown.toFixed(2)+'%</div></div><div style="text-align:right"><b class="'+(x.net>=0?'positive':'negative')+'">'+(x.net>=0?'+':'')+won(x.net)+'</b><div class="small">'+pct(x.returnPct)+'</div></div></div>').join('');
+  const combined=btc.net+eth.net;$('backtestStatus').textContent='백테스트 완료 · 종목별 초기 가상자금 100,000원 기준 · 합산 손익 '+(combined>=0?'+':'')+won(combined)+'. 수수료 0.05%를 매수·매도에 반영했습니다.';
+ }catch(e){$('backtestStatus').textContent='백테스트 실패: '+(e&&e.message?e.message:String(e));}
+ finally{btn.disabled=false;}
+}
 function message(t,ok=false){$('tradeMessage').textContent=t;$('tradeMessage').className='small '+(ok?'positive':'negative')}
+$('backtestBtn').onclick=runBacktest;
 $('manualModeBtn').onclick=()=>{if(emergencyStopped)return;tradeMode='manual';localStorage.setItem('coinlab-mode-v1',tradeMode);renderControls();message('수동 모드로 전환했습니다.',true)};
 $('autoModeBtn').onclick=()=>{if(emergencyStopped)return;tradeMode='auto';localStorage.setItem('coinlab-mode-v1',tradeMode);renderControls();message('자동 모드를 선택했습니다. 전략 설정 전까지 자동 주문은 실행되지 않습니다.',true)};
 $('emergencyStopBtn').onclick=()=>{emergencyStopped=true;localStorage.setItem('coinlab-emergency-stop-v1','true');renderControls();message('긴급 정지: 자동·수동 거래가 모두 차단됐습니다. 보유 코인은 유지됩니다.',true)};
