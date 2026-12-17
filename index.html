@@ -45,6 +45,8 @@ const $=id=>document.getElementById(id);
 const API_LAST_KEY='coinlab-upbit-last-request-v2';
 const API_PAUSE_KEY='coinlab-upbit-pause-until-v1';
 const API_GAP=12500;
+// Backtest takes priority: pause background polling to prevent Upbit request contention.
+let backtestRunning=false;
 async function waitForUpbitSlot(){
  while(true){
   const now=Date.now();
@@ -172,7 +174,9 @@ async function fetchBacktestBars(m){
  return {market:m,bars,ema,rsi};
 }
 async function runBacktest(){
- const btn=$('backtestBtn');btn.disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
+ if(backtestRunning)return;
+  backtestRunning=true;
+  const btn=$('backtestBtn');btn.disabled=true;$('backtestStatus').textContent='BTC 과거 캔들 조회 및 계산 중…';$('backtestResults').innerHTML='';
  try{
   const btc=await fetchBacktestBars('KRW-BTC');
   $('backtestStatus').textContent='BTC 완료. 요청 간격을 지킨 뒤 ETH 데이터를 조회합니다…';
@@ -248,7 +252,7 @@ async function runBacktest(){
   $('backtestResults').innerHTML='<div class="safe-state">공통 가상자금 200,000원 · 1회 20,000원 · 최대 2종목 · UTC 기준 일일 실현손실 -4,000원 도달 즉시 신규 진입 중단</div>'+byCoin.map(x=>'<div class="holding"><div><b>'+x.coin+'</b><div class="small">'+x.trades+'회 거래 · 승률 '+(x.trades?(x.wins/x.trades*100).toFixed(1):'0.0')+'% · 손절 '+x.stop+'회 / 익절 '+x.take+'회</div></div><div style="text-align:right"><b class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</b></div></div>').join('')+'<div class="small">총 '+trades.length+'회 거래 · 승률 '+(trades.length?(wins/trades.length*100).toFixed(1):'0.0')+'% · 최대 낙폭 '+maxDrawdown.toFixed(2)+'% · 손실 한도 도달일 '+dailyLimitDays.size+'일</div><div class="small" style="margin-top:12px"><b>거래별 상세 분석</b><br>RSI·EMA 기울기는 진입 직전 완료된 1시간봉 기준. 유리/불리 변동폭은 보유 중 캔들의 고가/저가 기준이며, 봉 내부 순서는 알 수 없어 손절·익절이 같은 봉에 닿으면 손절을 우선합니다.</div><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;min-width:760px;border-collapse:collapse;font-size:12px"><thead><tr><th>종목</th><th>진입 UTC</th><th>진입가</th><th>청산 사유·시각</th><th>순손익</th><th>진입 RSI</th><th>EMA 기울기</th><th>최대 유리/불리</th><th>보유</th></tr></thead><tbody>'+tradeRows+'</tbody></table></div>';
   $('backtestStatus').textContent='백테스트 완료 · 공통 가상자금 200,000원 · 합산 손익 '+money(net)+'. 매수·매도 수수료 각 0.05% 반영.';
  }catch(e){$('backtestStatus').textContent='백테스트 실패: '+(e&&e.message?e.message:String(e));}
- finally{btn.disabled=false;}
+ finally{backtestRunning=false;btn.disabled=false;refreshAll();}
 }
 function message(t,ok=false){$('tradeMessage').textContent=t;$('tradeMessage').className='small '+(ok?'positive':'negative')}
 $('backtestBtn').onclick=runBacktest;
@@ -264,11 +268,17 @@ render();
 // Calls remain sequential; do not add parallel ticker/candle requests.
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function refreshAll(){
+ if(backtestRunning){await wait(2000);refreshAll();return;}
  await getMarkets();
+ if(backtestRunning){await wait(2000);refreshAll();return;}
  await wait(10500);
+ if(backtestRunning){refreshAll();return;}
  await getAnalysis('KRW-BTC');
+ if(backtestRunning){await wait(2000);refreshAll();return;}
  await wait(10500);
+ if(backtestRunning){refreshAll();return;}
  await getAnalysis('KRW-ETH');
+ if(backtestRunning){await wait(2000);refreshAll();return;}
  await wait(10500);
  refreshAll();
 }
