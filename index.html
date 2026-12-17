@@ -39,22 +39,29 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:12px 14px;f
 <script>
 const START=200000,FEE=.0005,KEY='coinlab-paper-v1';
 const $=id=>document.getElementById(id);
-// Upbit browser-Origin quotation policy: globally pace all tabs on this device.
-const API_SLOT_KEY='coinlab-upbit-next-slot-v1';
+// Shared cross-tab throttle: record the last request start, not a queue of future slots.
+const API_LAST_KEY='coinlab-upbit-last-request-v2';
 const API_PAUSE_KEY='coinlab-upbit-pause-until-v1';
 const API_GAP=12500;
 async function waitForUpbitSlot(){
- const now=Date.now();
- const pause=Number(localStorage.getItem(API_PAUSE_KEY))||0;
- const next=Number(localStorage.getItem(API_SLOT_KEY))||0;
- const scheduled=Math.max(now,pause,next);
- localStorage.setItem(API_SLOT_KEY,String(scheduled+API_GAP));
- await new Promise(resolve=>setTimeout(resolve,Math.max(0,scheduled-now)));
+ while(true){
+  const now=Date.now();
+  const pause=Number(localStorage.getItem(API_PAUSE_KEY))||0;
+  const last=Number(localStorage.getItem(API_LAST_KEY))||0;
+  const waitUntil=Math.max(pause,last+API_GAP);
+  if(waitUntil>now){await new Promise(resolve=>setTimeout(resolve,Math.min(waitUntil-now,3000)));continue;}
+  // Re-read immediately before reserving; localStorage operations are synchronous across tabs.
+  const checkNow=Date.now();
+  const checkPause=Number(localStorage.getItem(API_PAUSE_KEY))||0;
+  const checkLast=Number(localStorage.getItem(API_LAST_KEY))||0;
+  if(checkNow<Math.max(checkPause,checkLast+API_GAP))continue;
+  localStorage.setItem(API_LAST_KEY,String(checkNow));
+  return;
+ }
 }
 function deferUpbitAfter429(){
  const until=Date.now()+120000;
  localStorage.setItem(API_PAUSE_KEY,String(until));
- localStorage.setItem(API_SLOT_KEY,String(Math.max(Number(localStorage.getItem(API_SLOT_KEY))||0,until)));
 }
 const won=n=>'₩'+Math.round(n).toLocaleString('ko-KR');
 const pct=n=>(n>=0?'+':'')+n.toFixed(2)+'%';
