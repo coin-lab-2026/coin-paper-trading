@@ -7,8 +7,8 @@
 - App scan-eligible symbols (60+ sessions): 2657
 - Clean symbols tested: 2398
 - Diagnostic trades: 40770
-- Diagnostic trade win rate: 30.39
-- Median per-symbol compounded return: -11.4913%
+- Diagnostic trade win rate: 30.54
+- Median per-symbol compounded return: -11.451%
 
 ## Warnings
 - OHLC/date/volume integrity issues detected; affected symbols were excluded from diagnostic backtesting.
