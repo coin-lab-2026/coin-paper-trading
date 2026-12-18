@@ -59,24 +59,47 @@ except Exception as exc:
     raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing from public cache: " + listing_error) from exc
 
 start = (datetime.now(timezone.utc).date() - timedelta(days=260)).isoformat()
-stocks = []
-for code, name, market in UNIVERSE:
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import time
+
+def fetch_one(stock):
+    code, name, market = stock["code"], stock["name"], stock["market"]
     item = {"code": code, "name": name, "market": market, "rows": [], "error": None}
-    try:
-        frame = fdr.DataReader(code, start=start)
-        if frame is None or frame.empty or "Close" not in frame:
-            raise RuntimeError("일봉 데이터가 비어 있습니다")
-        frame = frame[["Close"]].dropna().tail(180)
-        item["rows"] = [
-            {"date": idx.strftime("%Y-%m-%d"), "close": round(float(row["Close"]), 4)}
-            for idx, row in frame.iterrows()
-            if float(row["Close"]) > 0
-        ]
-        if len(item["rows"]) < 30:
-            raise RuntimeError("분석 가능한 일봉 데이터가 30개 미만입니다")
-    except Exception as exc:
-        item["error"] = str(exc)[:180]
-    stocks.append(item)
+    last_error = None
+    for attempt in range(3):
+        try:
+            frame = fdr.DataReader(code, start=start)
+            if frame is None or frame.empty or "Close" not in frame:
+                raise RuntimeError("일봉 데이터가 비어 있습니다")
+            frame = frame[["Close"]].dropna().tail(180)
+            item["rows"] = [
+                {"date": idx.strftime("%Y-%m-%d"), "close": round(float(row["Close"]), 4)}
+                for idx, row in frame.iterrows()
+                if float(row["Close"]) > 0
+            ]
+            if len(item["rows"]) < 30:
+                raise RuntimeError("분석 가능한 일봉 데이터가 30개 미만입니다")
+            return item
+        except Exception as exc:
+            last_error = str(exc)[:180]
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+    item["error"] = last_error or "데이터 조회 실패"
+    return item
+
+# Fetch the complete KOSPI/KOSDAQ listing concurrently with a conservative
+# worker limit. Individual failures are retained so one delisted/suspended
+# symbol cannot stop the whole market refresh.
+stocks = []
+with ThreadPoolExecutor(max_workers=8) as pool:
+    futures = {pool.submit(fetch_one, stock): stock for stock in universe}
+    completed = 0
+    for future in as_completed(futures):
+        stocks.append(future.result())
+        completed += 1
+        if completed % 100 == 0 or completed == len(universe):
+            print(f"Fetched {completed}/{len(universe)} listed symbols")
+stocks.sort(key=lambda x: (x["market"], x["code"]))
 
 success = sum(bool(x["rows"]) and not x["error"] for x in stocks)
 payload = {
@@ -87,6 +110,7 @@ payload = {
     "success_count": success,
     "failure_count": len(stocks) - success,
     "universe_count": len(universe),
+    "price_data_count": len(stocks),
     "universe_market_counts": {
         "KOSPI": sum(x["market"] == "KOSPI" for x in universe),
         "KOSDAQ": sum(x["market"] == "KOSDAQ" for x in universe),
