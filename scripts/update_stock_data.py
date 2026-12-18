@@ -82,9 +82,9 @@ except Exception as exc:
     else:
         raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing and no prior listing cache exists: " + listing_error) from exc
 
-# Fetch enough history for a genuine three-year test window plus warm-up.
-# 1,500 calendar days normally cover ~900 trading sessions.
-start = (datetime.now(timezone.utc).date() - timedelta(days=1500)).isoformat()
+# Fetch at most one year of backtest data plus indicator warm-up.
+# 430 calendar days provide roughly one year of trading sessions plus warm-up.
+start = (datetime.now(timezone.utc).date() - timedelta(days=430)).isoformat()
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
@@ -98,9 +98,8 @@ def fetch_one(stock):
             if frame is None or frame.empty or "Close" not in frame:
                 raise RuntimeError("일봉 데이터가 비어 있습니다")
             available = [column for column in ["Open", "High", "Low", "Close", "Volume"] if column in frame.columns]
-            # Keep at least a full rolling year of trading sessions plus indicator warm-up.
-            # 470 calendar days provide roughly one year of sessions plus indicator warm-up history.
-            frame = frame[available].dropna(subset=["Close"]).tail(900)
+            # Keep at most one year of backtest sessions plus 60 warm-up sessions.
+            frame = frame[available].dropna(subset=["Close"]).tail(330)
             item["rows"] = []
             for idx, row in frame.iterrows():
                 close = float(row["Close"])
@@ -168,14 +167,14 @@ with gzip.open(out, "wt", encoding="utf-8", compresslevel=6) as handle:
     json.dump(daily_payload, handle, ensure_ascii=False, separators=(",", ":"))
 print(f"Saved {out}: {success}/{len(stocks)} stocks (latest 70 sessions, {out.stat().st_size:,} bytes)")
 
-# The full history is downloaded only when the user opens a three-year
-# backtest. Gzip keeps the single static asset small enough for GitHub Pages.
+# Up to one year of backtest history is downloaded on demand. Gzip keeps
+# this asset compact for GitHub Pages and iPhone.
 import gzip
 history_payload = {**payload, "stocks": stocks}
-history_out = Path("stock-lab/data/history-3y.json.gz")
+history_out = Path("stock-lab/data/history-1y.json.gz")
 with gzip.open(history_out, "wt", encoding="utf-8", compresslevel=6) as handle:
     json.dump(history_payload, handle, ensure_ascii=False, separators=(",", ":"))
-print(f"Saved {history_out}: {success}/{len(stocks)} stocks (up to 900 sessions, {history_out.stat().st_size:,} bytes)")
+print(f"Saved {history_out}: {success}/{len(stocks)} stocks (up to 330 sessions, {history_out.stat().st_size:,} bytes)")
 
 if success == 0:
     raise SystemExit("No stock data could be retrieved")
