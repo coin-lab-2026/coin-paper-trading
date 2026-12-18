@@ -135,7 +135,6 @@ def main():
         if len(rows) >= 80 and not issues and not stock.get("error"):
             trades = backtest(rows)
             clean_backtest_symbols += 1
-            all_trades.extend(trades)
             if trades:
                 returns = [t["net_return_pct"] for t in trades]
                 per_symbol.append({
