@@ -1,4 +1,4 @@
-name: STOCK LAB V2.9.1 validation
+name: STOCK LAB V2.9.2 validation
 on:
   pull_request:
     branches: [main]
