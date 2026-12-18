@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean, median
 from stock_intraday_execution import protective_exit, trailing_stop_price
+from stock_portfolio_risk import size_position
 
 DATA = Path("stock-lab/data/history-1y.json.gz")
 OUT = Path("stock-lab/reports")
@@ -88,15 +89,20 @@ def run_symbol(rows, name, split):
                 trades.append({"net_return_pct":net/max(cost,1)*100,"pnl":net,"reason":reason,"exit_date":nxt["date"] if reason=="next_open_signal" else bar["date"]})
                 qty=0; entry=cost=peak=0; fixed_stop=fixed_target=trail_dist=0; exited=True
         if not qty and not exited and s and allowed(s,name):
-            fill=next_open*(1+SLIP)
-            # Per-symbol test uses the same maximum-name exposure cap; risk sizing is
-            # constrained to 1% of virtual equity at the strategy stop distance.
+            # Use the configured 10m KRW per-name ceiling and size from the
+            # modeled net loss at the protective stop, including fees/slippage.
             stop_pct,target_pct,trail_dist=exit_plan(s)
-            risk_cap=cash*.01/(stop_pct/100); cap=INITIAL_CAPITAL*.10
-            spend=min(cap,risk_cap,cash/(1+FEE+SLIP))
-            shares=math.floor(spend/fill)
+            sizing=size_position(
+                equity=cash, cash=cash, reference_price=next_open,
+                stop_pct=stop_pct, max_name_exposure=INITIAL_CAPITAL,
+                risk_fraction=0.01, fee_rate=FEE, slippage=SLIP,
+            )
+            shares=sizing["shares"]
             if shares>0:
-                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); entry_i=i+1; fixed_stop=stop_pct; fixed_target=target_pct
+                fill=sizing["entry_price"]; qty=shares; entry=fill
+                cost=shares*sizing["cost_per_share"]; cash-=cost
+                peak=float(nxt["open"]); entry_i=i+1
+                fixed_stop=stop_pct; fixed_target=target_pct
         equity=cash+qty*close; equity_peak=max(equity_peak,equity); mdd=min(mdd,(equity/equity_peak-1)*100)
     if qty:
         fill=float(rows[-1]["close"])*(1-SLIP); proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
