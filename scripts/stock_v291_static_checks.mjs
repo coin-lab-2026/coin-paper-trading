@@ -25,7 +25,7 @@ const required = [
   "state.reentryLocks[code]={remaining:6",
   "x.score>=75&&x.trend&&Number(x.volumeRatio)>=1.3",
   "function portfolioEntryGuard()",
-  "state.lossStreakLockRemaining=5",
+  "state.lossStreakLockRemaining=6",
   "Number(p.holdingSessions)||0)>=20"
 ];
 for (const fragment of required) {
