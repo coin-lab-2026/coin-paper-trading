@@ -1,0 +1,39 @@
+name: STOCK LAB V2.9.1 market data refresh
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 9 * * 1-5"
+permissions:
+  contents: read
+jobs:
+  refresh-and-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stock-lab-v2.9.1-validation
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install market data dependencies
+        run: python -m pip install --upgrade pip FinanceDataReader pandas requests
+      - name: Rebuild full KOSPI and KOSDAQ daily data
+        run: python scripts/update_stock_data.py
+      - name: Run full-universe data QA
+        run: python scripts/stock_daily_qa.py
+      - name: Run three production strategy walk-forward validation
+        run: python scripts/stock_strategy_multisymbol_qa.py
+      - name: Upload regenerated data and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-lab-v291-full-refresh
+          path: |
+            stock-lab/data/daily.json.gz
+            stock-lab/data/history-1y.json.gz
+            stock-lab/reports/latest.json
+            stock-lab/reports/latest.md
+            stock-lab/reports/strategy-multisymbol.json
+          if-no-files-found: warn
+          retention-days: 30
