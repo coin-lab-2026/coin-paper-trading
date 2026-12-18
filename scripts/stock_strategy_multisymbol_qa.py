@@ -110,18 +110,27 @@ def main():
     names=("aggressive","balanced","conservative"); out={}
     stocks=[x for x in payload.get("stocks",[]) if len(x.get("rows",[]))>=100 and not x.get("error")]
     for name in names:
-        per=[]; all_returns=[]; total_signals=0
+        per=[]; all_returns=[]; all_trades=[]; total_signals=0
         for stock in stocks:
             rows=stock["rows"]; split=max(60,int(len(rows)*.7))
             result=run_symbol(rows,name,split)
             if result["trade_count"]:
                 per.append({"code":stock.get("code"),"name":stock.get("name"),**{k:v for k,v in result.items() if k!="trades"}})
                 all_returns.extend(t["net_return_pct"] for t in result["trades"])
+                all_trades.extend(result["trades"])
             total_signals+=result["signals"]
         wins=[x for x in all_returns if x>0]; losses=[x for x in all_returns if x<0]
         gross_win=sum(wins); gross_loss=abs(sum(losses))
+        exit_reasons={}
+        for trade in all_trades:
+            reason=trade.get("reason","unknown")
+            exit_reasons[reason]=exit_reasons.get(reason,0)+1
         out[name]={"symbols_with_trades":len(per),"trade_count":len(all_returns),"signals":total_signals,
           "win_rate_pct":round(len(wins)/len(all_returns)*100,2) if all_returns else None,
+          "average_win_pct":round(mean(wins),3) if wins else None,
+          "average_loss_pct":round(mean(losses),3) if losses else None,
+          "expectancy_pct":round(mean(all_returns),3) if all_returns else None,
+          "exit_reason_counts":exit_reasons,
           "profit_factor":round(gross_win/gross_loss,3) if gross_loss else ("infinity" if gross_win else None),
           "median_symbol_return_pct":round(median(x["return_pct"] for x in per),3) if per else None,
           "mean_symbol_return_pct":round(mean(x["return_pct"] for x in per),3) if per else None,
