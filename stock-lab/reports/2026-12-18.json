@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-18T07:36:25.380616+00:00",
+  "status": "PASS",
+  "data_source": "FinanceDataReader / Naver Finance daily; KRX listing cache via FinanceData GitHub",
+  "market_data_generated_at": "2026-12-18T06:05:35.245014+00:00",
+  "latest_session": "2026-12-18",
+  "latest_session_age_days": 0,
+  "universe_count": 2671,
+  "price_data_count": 2671,
+  "retrieval_success_count": 2665,
+  "retrieval_failure_count": 6,
+  "symbols_with_60plus_clean_rows": 2398,
+  "data_issue_counts": {
+    "invalid_ohlc": 256,
+    "ohlc_range_inconsistent": 2,
+    "fewer_than_60_sessions": 14
+  },
+  "diagnostic_backtest": {
+    "rule": "close>EMA20; RSI14 45-70; 20-session momentum positive; next-session open entry; exit next open after close<EMA20 or 10 sessions",
+    "fee_each_side_pct": 0.05,
+    "slippage_each_side_pct": 0.1,
+    "trade_count": 40770,
+    "win_rate_pct": 30.39,
+    "mean_trade_return_pct": -0.0775,
+    "compounded_trade_sequence_return_pct": -100.0,
+    "profit_factor": 0.976,
+    "warning": "This is a fixed diagnostic benchmark, not the app's three production strategies and not an investment recommendation."
+  },
+  "warnings": [],
+  "sample_trades": [
+    {
+      "entry_date": "2026-08-06",
+      "exit_date": "2026-08-21",
+      "net_return_pct": 12.8961,
+      "holding_sessions": 10,
+      "code": "489790"
+    },
+    {
+      "entry_date": "2026-08-24",
+      "exit_date": "2026-08-31",
+      "net_return_pct": -5.6441,
+      "holding_sessions": 5,
+      "code": "489790"
+    },
+    {
+      "entry_date": "2026-10-01",
+      "exit_date": "2026-10-12",
+      "net_return_pct": -4.0882,
+      "holding_sessions": 5,
+      "code": "489790"
+    },
+    {
+      "entry_date": "2026-10-30",
+      "exit_date": "2026-11-06",
+      "net_return_pct": -26.9132,
+      "holding_sessions": 5,
+      "code": "489790"
+    },
+    {
+      "entry_date": "2026-11-12",
+      "exit_date": "2026-11-13",
+      "net_return_pct": -7.2921,
+      "holding_sessions": 1,
+      "code": "489790"
+    },
+    {
+      "entry_date": "2026-12-04",
+      "exit_date": "2026-12-18",
+      "net_return_pct": 5.9317,
+      "holding_sessions": 10,
+      "code": "489790"
+    },
+    {
+      "entry_date": "2025-11-18",
+      "exit_date": "2025-12-02",
+      "net_return_pct": 8.5333,
+      "holding_sessions": 10,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2025-12-03",
+      "exit_date": "2025-12-12",
+      "net_return_pct": -1.8397,
+      "holding_sessions": 7,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2025-12-15",
+      "exit_date": "2025-12-16",
+      "net_return_pct": 1.8837,
+      "holding_sessions": 1,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-01-29",
+      "exit_date": "2026-02-12",
+      "net_return_pct": 36.6807,
+      "holding_sessions": 10,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-02-20",
+      "exit_date": "2026-02-27",
+      "net_return_pct": -11.3958,
+      "holding_sessions": 5,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-04-16",
+      "exit_date": "2026-04-30",
+      "net_return_pct": 14.339,
+      "holding_sessions": 10,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-05-04",
+      "exit_date": "2026-05-12",
+      "net_return_pct": -12.5435,
+      "holding_sessions": 5,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-05-15",
+      "exit_date": "2026-05-19",
+      "net_return_pct": -11.1643,
+      "holding_sessions": 2,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-06-12",
+      "exit_date": "2026-06-18",
+      "net_return_pct": -9.4257,
+      "holding_sessions": 4,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-08-05",
+      "exit_date": "2026-08-19",
+      "net_return_pct": -6.3279,
+      "holding_sessions": 9,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-08-27",
+      "exit_date": "2026-09-04",
+      "net_return_pct": -1.7171,
+      "holding_sessions": 6,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-12-04",
+      "exit_date": "2026-12-14",
+      "net_return_pct": -3.2783,
+      "holding_sessions": 6,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-12-15",
+      "exit_date": "2026-12-16",
+      "net_return_pct": -4.1208,
+      "holding_sessions": 1,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2026-12-17",
+      "exit_date": "2026-12-18",
+      "net_return_pct": 0.2308,
+      "holding_sessions": 2,
+      "code": "499790"
+    },
+    {
+      "entry_date": "2025-12-01",
+      "exit_date": "2025-12-11",
+      "net_return_pct": -3.3615,
+      "holding_sessions": 8,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2025-12-12",
+      "exit_date": "2025-12-26",
+      "net_return_pct": -3.3068,
+      "holding_sessions": 9,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-01-05",
+      "exit_date": "2026-01-12",
+      "net_return_pct": -3.9426,
+      "holding_sessions": 5,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-04-20",
+      "exit_date": "2026-04-22",
+      "net_return_pct": -6.5246,
+      "holding_sessions": 2,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-08-05",
+      "exit_date": "2026-08-20",
+      "net_return_pct": 1.878,
+      "holding_sessions": 10,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-08-31",
+      "exit_date": "2026-09-09",
+      "net_return_pct": -1.54,
+      "holding_sessions": 7,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-12-01",
+      "exit_date": "2026-12-02",
+      "net_return_pct": -2.0018,
+      "holding_sessions": 1,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-12-04",
+      "exit_date": "2026-12-07",
+      "net_return_pct": -4.1012,
+      "holding_sessions": 1,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-12-08",
+      "exit_date": "2026-12-14",
+      "net_return_pct": -0.5433,
+      "holding_sessions": 4,
+      "code": "950210"
+    },
+    {
+      "entry_date": "2026-12-15",
+      "exit_date": "2026-12-16",
+      "net_return_pct": -1.5289,
+      "holding_sessions": 1,
+      "code": "950210"
+    }
+  ]
+}
