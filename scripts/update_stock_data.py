@@ -60,16 +60,22 @@ except Exception as exc:
     listing_error = str(exc)[:240]
     # GitHub's unauthenticated API has a low shared rate limit. Reuse the
     # last successfully published full listing when the cache API is throttled.
-    previous_file = Path(__file__).resolve().parents[1] / "stock-lab" / "data" / "daily.json.gz"
+    data_dir = Path(__file__).resolve().parents[1] / "stock-lab" / "data"
+    compressed_cache = data_dir / "daily.json.gz"
+    legacy_cache = data_dir / "daily.json"
     previous_universe = []
-    if previous_file.exists():
-        try:
-            with gzip.open(previous_file, "rt", encoding="utf-8") as handle:
+    try:
+        if compressed_cache.exists():
+            with gzip.open(compressed_cache, "rt", encoding="utf-8") as handle:
                 previous = json.load(handle)
-            previous_universe = previous.get("universe", [])
-            listing_date = previous.get("universe_as_of")
-        except Exception:
-            previous_universe = []
+        elif legacy_cache.exists():
+            previous = json.loads(legacy_cache.read_text(encoding="utf-8"))
+        else:
+            previous = {}
+        previous_universe = previous.get("universe", [])
+        listing_date = previous.get("universe_as_of")
+    except Exception:
+        previous_universe = []
     if previous_universe:
         universe = previous_universe
         print(f"Listing API unavailable ({listing_error}); reusing {len(universe)} cached KRX symbols.")
