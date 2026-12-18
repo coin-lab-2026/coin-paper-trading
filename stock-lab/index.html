@@ -69,7 +69,14 @@ function backtest(){
     const mean=returns.reduce((a,b)=>a+b,0)/Math.max(1,returns.length);
     const vol=Math.sqrt(returns.reduce((a,b)=>a+(b-mean)**2,0)/Math.max(1,returns.length));
     const trend=signalPrice>ema20&&ema20>ema50&&ema20>prevEma20;
-    const score=(trend?30:0)+(rsi>=50&&rsi<=65?15:rsi>=45&&rsi<70?10:0)+(signalPrice/history.at(-21)-1>0?15:0);
+    const ret20=(signalPrice/history.at(-21)-1)*100,ret60=history.length>60?(signalPrice/history.at(-61)-1)*100:null;
+    const positiveRatio=returns.filter(v=>v>0).length/Math.max(1,returns.length);
+    const trendScore=(signalPrice>ema20?10:0)+(ema20>emaAt(history,50)?10:0)+(ema20>prevEma20?10:0);
+    const momentumScore=clamp(7.5+ret20*.55,0,15)+(ret60===null?5:clamp(5+ret60*.10,0,10));
+    const rsiScore=rsi>=50&&rsi<=65?15:rsi>=45&&rsi<50?12:rsi>65&&rsi<=70?11:rsi>=40&&rsi<45?7:rsi>70&&rsi<=75?5:2;
+    const consistencyScore=clamp(positiveRatio*15,0,15);
+    const riskScore=vol<=1.5?15:vol<=2.5?12:vol<=3.5?9:vol<=5?5:1;
+    const score=Math.round(trendScore+momentumScore+rsiScore+consistencyScore+riskScore);
     const price=c[i]*(1+slippage);
     if(qty>0){
       peak=Math.max(peak,price);
@@ -82,7 +89,7 @@ function backtest(){
         qty=0;entryPrice=0;entryCost=0;peak=0;
       }
     }
-    if(qty===0&&trend&&rsi>=45&&rsi<=70&&score>=45){
+    if(qty===0&&trend&&rsi>=45&&rsi<=70&&score>=65){
       const plan=adaptiveExitPlan(vol,score),riskCap=INITIAL_CAPITAL*Number(riskSettings().riskPerTradePct)/100/(plan.stopPct/100);
       const spend=Math.min(orderCap,riskCap,cash/(1+fee+slippage));
       if(spend>=10000){
