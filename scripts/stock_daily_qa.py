@@ -171,6 +171,9 @@ def main():
     if integrity_issues:
         status = "WARN" if status != "FAIL" else status
         warnings.append("OHLC/date/volume integrity issues detected; affected symbols were excluded from diagnostic backtesting.")
+    if rejected_ohlc_rows:
+        status = "WARN" if status != "FAIL" else status
+        warnings.append("Malformed OHLC rows were rejected during ingestion; remaining clean rows are retained for analysis.")
     if len(returns) < 100:
         warnings.append("Diagnostic benchmark has fewer than 100 trades; results are not decision-grade.")
     if len(per_symbol) < 30:
