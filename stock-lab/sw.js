@@ -1,4 +1,4 @@
-const CACHE_NAME='stock-lab-shell-v2-3';
+const CACHE_NAME='stock-lab-shell-v2-4';
 const SHELL=['./','./index.html','./manifest.json','./icon.svg'];
 
 self.addEventListener('install',event=>
@@ -27,7 +27,7 @@ self.addEventListener('fetch',event=>{
   // Keep one canonical daily-data cache entry. The app adds a timestamp query
   // to bypass browser caches; caching that unique URL made offline fallback
   // impossible because the next request always had a different query string.
-  if(url.pathname.endsWith('/data/daily.json')){
+  if(url.pathname.endsWith('/data/daily.json.gz')){
     const canonicalRequest=new Request(url.origin+url.pathname);
     event.respondWith(
       fetch(event.request).then(response=>{
