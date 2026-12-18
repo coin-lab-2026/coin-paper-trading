@@ -180,7 +180,7 @@ function backtestAllStrategies(){
       }
       if(qty===0&&def.rule(sig)){
         const stop=Math.max(2.5,Math.min(8,sig.atrPct*1.5)),riskCap=INITIAL_CAPITAL*Number(riskSettings().riskPerTradePct)/100/(stop/100),cap=INITIAL_CAPITAL*Number(riskSettings().maxPositionPct)/100,spend=Math.min(cap,riskCap,cash/(1+fee+slip));
-        if(spend>=10000){const fill=nextOpen*(1+slip);qty=spend/fill;entry=fill;peak=fill;cost=spend*(1+fee);cash-=cost;entryIndex=i+1}
+        if(spend>=10000){const fill=nextOpen*(1+slip),shares=Math.floor(spend/fill);if(shares>0){qty=shares;const notional=shares*fill;entry=fill;peak=fill;cost=notional*(1+fee);cash-=cost;entryIndex=i+1}}
       }
       const equity=cash+qty*close[i];maxEq=Math.max(maxEq,equity);mdd=Math.min(mdd,(equity/maxEq-1)*100);
     }
