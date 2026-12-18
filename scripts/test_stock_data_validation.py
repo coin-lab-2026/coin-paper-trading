@@ -11,10 +11,18 @@ class NormalizeBarTests(unittest.TestCase):
             "low": 99.0, "close": 105.0, "volume": 1234,
         })
 
-    def test_missing_ohlc_uses_close_as_safe_fallback(self):
-        row = normalize_bar("2026-12-18", None, None, None, 105, None)
-        self.assertEqual((row["open"], row["high"], row["low"]), (105.0, 105.0, 105.0))
-        self.assertIsNone(row["volume"])
+    def test_missing_ohlc_is_rejected_instead_of_fabricated(self):
+        for values in (
+            (None, 110, 99, 105, 100),
+            (101, None, 99, 105, 100),
+            (101, 110, None, 105, 100),
+            (101, 110, 99, None, 100),
+        ):
+            self.assertIsNone(normalize_bar("2026-12-18", *values))
+
+    def test_rejects_non_finite_ohlc(self):
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            self.assertIsNone(normalize_bar("2026-12-18", bad, 110, 99, 105, 100))
 
     def test_rejects_high_below_close(self):
         self.assertIsNone(normalize_bar("2026-12-18", 101, 104, 99, 105, 100))
@@ -30,6 +38,10 @@ class NormalizeBarTests(unittest.TestCase):
 
     def test_rejects_non_iso_date(self):
         self.assertIsNone(normalize_bar("2026/12/18", 101, 110, 99, 105, 100))
+
+    def test_rejects_open_above_high_and_low_above_high(self):
+        self.assertIsNone(normalize_bar("2026-12-18", 111, 110, 99, 105, 100))
+        self.assertIsNone(normalize_bar("2026-12-18", 101, 110, 112, 105, 100))
 
     def test_invalid_volume_does_not_corrupt_prices(self):
         row = normalize_bar("2026-12-18", 101, 110, 99, 105, -1)
