@@ -9,7 +9,8 @@ self.addEventListener('fetch',event=>{
     event.respondWith(fetch(event.request).then(response=>{if(response.ok){const copy=response.clone();caches.open(CACHE_NAME).then(cache=>cache.put(event.request,copy))}return response}).catch(()=>caches.match(event.request)));
     return;
   }
-  if(event.request.mode==='navigate'||SHELL.some(path=>url.pathname.endsWith(path.replace('./','')))){
+  const isShell=url.pathname.endsWith('/stock-lab/')||url.pathname.endsWith('/stock-lab/index.html')||url.pathname.endsWith('/stock-lab/manifest.json')||url.pathname.endsWith('/stock-lab/icon.svg');
+  if(event.request.mode==='navigate'||isShell){
     event.respondWith(fetch(event.request).then(response=>{if(response.ok){const copy=response.clone();caches.open(CACHE_NAME).then(cache=>cache.put(event.request,copy))}return response}).catch(()=>caches.match(event.request).then(hit=>hit||caches.match('./index.html'))));
   }
 });
