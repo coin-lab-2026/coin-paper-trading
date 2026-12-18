@@ -74,7 +74,7 @@ except Exception as exc:
     else:
         raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing and no prior listing cache exists: " + listing_error) from exc
 
-start = (datetime.now(timezone.utc).date() - timedelta(days=260)).isoformat()
+start = (datetime.now(timezone.utc).date() - timedelta(days=400)).isoformat()
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
