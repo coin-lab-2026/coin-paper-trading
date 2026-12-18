@@ -14,9 +14,9 @@
 <footer>데이터: GitHub Actions가 FinanceDataReader를 통해 수집한 네이버 금융 국내 일봉 데이터(지연 가능). 가상 매매 전용이며 실제 주문·출금 기능이 없습니다. 투자 판단의 근거로 단독 사용하지 마세요. 브라우저 데이터를 삭제하면 이 기기의 가상 거래 기록이 사라질 수 있습니다.</footer>
 </main>
 <script>
-const KEY='stocklab-paper-v2',FEE=.0005,INITIAL_CAPITAL=100000000;let state=JSON.parse(localStorage.getItem(KEY)||'null')||{initialCapital:INITIAL_CAPITAL,cash:INITIAL_CAPITAL,positions:{},history:[],dailyKey:'',dailyStartEquity:INITIAL_CAPITAL};if(!state.initialCapital)state.initialCapital=INITIAL_CAPITAL;if(!state.positions)state.positions={};if(!state.history)state.history=[];if(!Number.isFinite(state.dailyStartEquity))state.dailyStartEquity=state.initialCapital;
+const KEY='stocklab-paper-v2',FEE=.0005,INITIAL_CAPITAL=100000000;let state=JSON.parse(localStorage.getItem(KEY)||'null')||{initialCapital:INITIAL_CAPITAL,cash:INITIAL_CAPITAL,positions:{},history:[],dailyKey:'',dailyStartEquity:INITIAL_CAPITAL};const legacyBase=Number(state.initialCapital||state.cash||200000),needsCapitalMigration=!state.initialCapital;if(!state.initialCapital)state.initialCapital=INITIAL_CAPITAL;if(!state.positions)state.positions={};if(!state.history)state.history=[];if(!Number.isFinite(state.dailyStartEquity))state.dailyStartEquity=state.initialCapital;
 // Migrate the earlier ₩200,000 paper account to the confirmed ₩100,000,000 baseline without deleting positions or trade history.
-if(state.initialCapital!==INITIAL_CAPITAL){const oldBase=Number(state.initialCapital)||200000,delta=INITIAL_CAPITAL-oldBase;state.cash=Number(state.cash||0)+delta;state.dailyStartEquity=Number(state.dailyStartEquity||oldBase)+delta;state.initialCapital=INITIAL_CAPITAL;localStorage.setItem(KEY,JSON.stringify(state));}
+if(state.initialCapital!==INITIAL_CAPITAL||needsCapitalMigration){const delta=INITIAL_CAPITAL-legacyBase;state.cash=Number(state.cash||0)+delta;state.dailyStartEquity=Number(state.dailyStartEquity||legacyBase)+delta;state.initialCapital=INITIAL_CAPITAL;localStorage.setItem(KEY,JSON.stringify(state));}
 let current=null,autoMode=false,latestAssessment=null;
 const $=id=>document.getElementById(id),won=n=>'₩'+Math.round(n).toLocaleString('ko-KR');
 function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
