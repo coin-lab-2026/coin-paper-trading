@@ -1,0 +1,20 @@
+{
+  "name": "STOCK LAB · 국내 주식 AI 모의매매",
+  "short_name": "STOCK LAB",
+  "description": "국내 주식 시장 분석 및 가상 모의매매",
+  "lang": "ko-KR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1220",
+  "theme_color": "#101827",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
