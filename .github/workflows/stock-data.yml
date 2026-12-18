@@ -40,7 +40,7 @@ jobs:
           # Preserve this run's generated data outside the Git worktree.
           snapshot="$(mktemp -d)"
           cp stock-lab/data/daily.json.gz "$snapshot/daily.json.gz"
-          cp stock-lab/data/history-3y.json.gz "$snapshot/history-3y.json.gz"
+          cp stock-lab/data/history-1y.json.gz "$snapshot/history-1y.json.gz"
 
           # Rebuild the publish commit on the newest main each time. This
           # avoids rebasing stale generated JSON over concurrent app commits.
@@ -49,8 +49,8 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             cp "$snapshot/daily.json.gz" stock-lab/data/daily.json.gz
-            rm -f stock-lab/data/daily.json
-            cp "$snapshot/history-3y.json.gz" stock-lab/data/history-3y.json.gz
+            rm -f stock-lab/data/daily.json stock-lab/data/history-3y.json.gz
+            cp "$snapshot/history-1y.json.gz" stock-lab/data/history-1y.json.gz
             git add -A stock-lab/data
 
             if git diff --cached --quiet; then
