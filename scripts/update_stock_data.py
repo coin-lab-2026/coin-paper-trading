@@ -74,7 +74,7 @@ except Exception as exc:
     else:
         raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing and no prior listing cache exists: " + listing_error) from exc
 
-start = (datetime.now(timezone.utc).date() - timedelta(days=400)).isoformat()
+start = (datetime.now(timezone.utc).date() - timedelta(days=470)).isoformat()
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
@@ -89,8 +89,8 @@ def fetch_one(stock):
                 raise RuntimeError("일봉 데이터가 비어 있습니다")
             available = [column for column in ["Open", "High", "Low", "Close", "Volume"] if column in frame.columns]
             # Keep at least a full rolling year of trading sessions plus indicator warm-up.
-            # 400 calendar days typically contain about 270 Korean trading sessions.
-            frame = frame[available].dropna(subset=["Close"]).tail(300)
+            # 470 calendar days provide roughly one year of sessions plus indicator warm-up history.
+            frame = frame[available].dropna(subset=["Close"]).tail(340)
             item["rows"] = []
             for idx, row in frame.iterrows():
                 close = float(row["Close"])
