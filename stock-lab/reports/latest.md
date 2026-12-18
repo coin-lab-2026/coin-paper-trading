@@ -1,20 +1,21 @@
 # STOCK LAB daily data QA
 
-- Status: **PASS**
+- Status: **WARN**
 - Latest session: 2026-12-18 (age: 0 days)
 - Universe / data files: 2671 / 2671
-- Retrieval success / failure: 2665 / 6
-- Clean symbols with 60+ sessions: 2398
+- Data retrieval success: 2665
+- App scan-eligible symbols (60+ sessions): 2657
+- Clean symbols tested: 2398
 - Diagnostic trades: 40770
-- Diagnostic win rate: 30.39
-- Diagnostic compounded trade-sequence return: -100.0%
+- Diagnostic trade win rate: 30.39
+- Median per-symbol compounded return: -11.4913%
 
 ## Warnings
-- None
+- OHLC/date/volume integrity issues detected; affected symbols were excluded from diagnostic backtesting.
 
 ## Data issue counts
 - fewer_than_60_sessions: 14
 - invalid_ohlc: 256
 - ohlc_range_inconsistent: 2
 
-> The diagnostic rule is separate from the app's production strategies. It is a monitoring baseline, not a validated strategy or financial advice.
+> Returns are compounded independently per symbol. Invalid symbols are excluded. This benchmark is not the app's production strategies or investment advice.
