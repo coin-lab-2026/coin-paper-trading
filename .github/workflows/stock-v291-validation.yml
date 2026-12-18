@@ -1,7 +1,7 @@
 name: STOCK LAB V2.9.2 validation
 on:
   pull_request:
-    branches: [main]
+    branches: [main, stock-lab-v2.9.1-validation]
     paths:
       - "stock-lab/index.html"
       - "scripts/stock_v291_static_checks.mjs"
