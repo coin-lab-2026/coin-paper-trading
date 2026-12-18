@@ -1,4 +1,4 @@
-const CACHE_NAME='stock-lab-shell-v2-5-0';
+const CACHE_NAME='stock-lab-shell-v2-7-0';
 const SHELL=['./','./index.html','./manifest.json','./icon.svg'];
 
 self.addEventListener('install',event=>
