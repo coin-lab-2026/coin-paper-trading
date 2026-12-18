@@ -1,0 +1,43 @@
+name: STOCK LAB daily market data
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 7 * * 1-5"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/stock-data.yml"
+      - "scripts/update_stock_data.py"
+      - "stock-lab/index.html"
+permissions:
+  contents: write
+concurrency:
+  group: stock-lab-daily-data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install data reader
+        run: python -m pip install --upgrade pip FinanceDataReader
+      - name: Fetch Korean daily candles
+        run: python scripts/update_stock_data.py
+      - name: Publish same-origin data file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stock-lab/data/daily.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh STOCK LAB daily market data"
+            git push
+          else
+            echo "Daily data is unchanged."
+          fi
