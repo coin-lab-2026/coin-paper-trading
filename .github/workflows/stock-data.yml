@@ -35,6 +35,9 @@ jobs:
           git add stock-lab/data/daily.json
           if ! git diff --cached --quiet; then
             git commit -m "Refresh STOCK LAB daily market data"
+            # Other repository workflows may update main while this job is
+            # collecting thousands of symbols. Rebase our data commit first.
+            git pull --rebase origin main
             git push
           else
             echo "Daily data is unchanged."
