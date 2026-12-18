@@ -2,6 +2,11 @@ name: STOCK LAB daily QA and diagnostic backtest
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/stock-daily-qa.yml"
+      - "scripts/stock_daily_qa.py"
   schedule:
     # 19:00 KST on weekdays, after the daily market-data refresh window.
     - cron: "0 10 * * 1-5"
