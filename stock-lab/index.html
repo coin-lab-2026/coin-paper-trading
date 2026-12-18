@@ -161,7 +161,7 @@ function backtestAllStrategies(){
   };
   const defs=[
     {id:'aggressive',name:'공격형',rule:x=>x.last>x.e20&&x.e20>x.e50&&x.ret20>1&&x.rs>=50&&x.rs<=78&&x.vr>=1.3&&x.breakout},
-    {id:'balanced',name:'균형형',rule:x=>x.trend&&x.rs>=45&&x.rs<=70&&x.score>=60&&x.vr>=.9&&x.day>0},
+    {id:'balanced',name:'균형형',rule:x=>x.trend&&x.rs>=45&&x.rs<=70&&x.score>=65&&x.vr>=1&&x.day>0},
     {id:'conservative',name:'보수형',rule:x=>x.trend&&x.rs>=45&&x.rs<=65&&x.score>=70&&x.vr>=1.1&&x.vol<=3.5&&x.day>0}
   ];
   const results=defs.map(def=>{
