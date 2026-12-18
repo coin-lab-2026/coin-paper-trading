@@ -74,7 +74,9 @@ except Exception as exc:
     else:
         raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing and no prior listing cache exists: " + listing_error) from exc
 
-start = (datetime.now(timezone.utc).date() - timedelta(days=470)).isoformat()
+# Fetch enough history for a genuine three-year test window plus warm-up.
+# 1,500 calendar days normally cover ~900 trading sessions.
+start = (datetime.now(timezone.utc).date() - timedelta(days=1500)).isoformat()
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
@@ -90,7 +92,7 @@ def fetch_one(stock):
             available = [column for column in ["Open", "High", "Low", "Close", "Volume"] if column in frame.columns]
             # Keep at least a full rolling year of trading sessions plus indicator warm-up.
             # 470 calendar days provide roughly one year of sessions plus indicator warm-up history.
-            frame = frame[available].dropna(subset=["Close"]).tail(340)
+            frame = frame[available].dropna(subset=["Close"]).tail(900)
             item["rows"] = []
             for idx, row in frame.iterrows():
                 close = float(row["Close"])
@@ -147,9 +149,23 @@ payload = {
     "universe_as_of": listing_date,
     "stocks": stocks,
 }
+# Keep the market scanner payload compact for iPhone: 340 recent sessions.
+daily_payload = {**payload, "stocks": [
+    {**item, "rows": item["rows"][-340:]} for item in stocks
+]}
 out = Path("stock-lab/data/daily.json")
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-print(f"Saved {out}: {success}/{len(stocks)} stocks")
+out.write_text(json.dumps(daily_payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+print(f"Saved {out}: {success}/{len(stocks)} stocks (latest 340 sessions)")
+
+# The full history is downloaded only when the user opens a three-year
+# backtest. Gzip keeps the single static asset small enough for GitHub Pages.
+import gzip
+history_payload = {**payload, "stocks": stocks}
+history_out = Path("stock-lab/data/history-3y.json.gz")
+with gzip.open(history_out, "wt", encoding="utf-8", compresslevel=6) as handle:
+    json.dump(history_payload, handle, ensure_ascii=False, separators=(",", ":"))
+print(f"Saved {history_out}: {success}/{len(stocks)} stocks (up to 900 sessions, {history_out.stat().st_size:,} bytes)")
+
 if success == 0:
     raise SystemExit("No stock data could be retrieved")
