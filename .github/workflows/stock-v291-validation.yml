@@ -30,7 +30,7 @@ jobs:
         run: node scripts/stock_v291_static_checks.mjs
       - name: JavaScript syntax check
         run: node --check /tmp/stock-lab-v291-inline.js
-      - name: Python syntax and OHLCV normalization unit tests
+      - name: Python syntax and strict OHLCV normalization unit tests
         run: |
           python -m py_compile scripts/update_stock_data.py scripts/stock_daily_qa.py scripts/stock_data_validation.py
           python -m unittest scripts.test_stock_data_validation
