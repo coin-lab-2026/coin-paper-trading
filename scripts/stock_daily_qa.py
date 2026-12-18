@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Daily STOCK LAB data QA and a conservative, explicitly diagnostic backtest."""
+"""Daily STOCK LAB data QA and per-symbol diagnostic backtest."""
 import gzip
 import json
 import math
 from datetime import date, datetime, timezone
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 DATA = Path("stock-lab/data/history-1y.json.gz")
 OUT = Path("stock-lab/reports")
@@ -21,8 +21,7 @@ def load_payload():
 
 def ema(values, period):
     alpha = 2 / (period + 1)
-    out = []
-    current = values[0]
+    out, current = [], values[0]
     for value in values:
         current = value * alpha + current * (1 - alpha)
         out.append(current)
@@ -35,12 +34,13 @@ def rsi(values, period=14):
         return out
     gains = [max(values[i] - values[i - 1], 0) for i in range(1, len(values))]
     losses = [max(values[i - 1] - values[i], 0) for i in range(1, len(values))]
-    avg_gain = sum(gains[:period]) / period
-    avg_loss = sum(losses[:period]) / period
-    def value(g, l):
-        if l == 0:
-            return 100.0 if g > 0 else 50.0
-        return 100 - 100 / (1 + g / l)
+    avg_gain, avg_loss = sum(gains[:period]) / period, sum(losses[:period]) / period
+
+    def value(gain, loss):
+        if loss == 0:
+            return 100.0 if gain > 0 else 50.0
+        return 100 - 100 / (1 + gain / loss)
+
     out[period] = value(avg_gain, avg_loss)
     for i in range(period + 1, len(values)):
         avg_gain = (avg_gain * (period - 1) + gains[i - 1]) / period
@@ -51,13 +51,11 @@ def rsi(values, period=14):
 
 def audit_stock(stock):
     rows = stock.get("rows") or []
-    issues = []
-    dates = []
+    issues, dates = [], []
     prev = None
-    for n, row in enumerate(rows):
-        d = row.get("date")
+    for row in rows:
         try:
-            parsed = date.fromisoformat(d)
+            parsed = date.fromisoformat(row.get("date", ""))
         except Exception:
             issues.append("invalid_date")
             continue
@@ -72,7 +70,7 @@ def audit_stock(stock):
             continue
         if h < max(o, c, l) or l > min(o, c, h):
             issues.append("ohlc_range_inconsistent")
-        if v is not None and (not isinstance(v, (int, float)) or v < 0):
+        if v is not None and (not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0):
             issues.append("invalid_volume")
     if len(rows) < 60:
         issues.append("fewer_than_60_sessions")
@@ -80,30 +78,24 @@ def audit_stock(stock):
 
 
 def backtest(rows):
-    """Diagnostic rule only: close>EMA20, RSI 45..70, positive 20-session momentum.
-    Signal at close; entry next open. Exit on close<EMA20 or after 10 sessions,
-    filled at next open; final open position is marked out at last close.
-    """
+    """Independent single-symbol benchmark; signals at close, fills next open."""
     if len(rows) < 80:
         return []
     closes = [float(x["close"]) for x in rows]
     opens = [float(x["open"]) for x in rows]
-    e20 = ema(closes, 20)
-    rs = rsi(closes)
+    e20, rs = ema(closes, 20), rsi(closes)
     trades, entry = [], None
     i = 60
     while i < len(rows) - 1:
         if entry is None:
-            mom20 = closes[i] / closes[i - 20] - 1
-            if closes[i] > e20[i] and rs[i] is not None and 45 <= rs[i] <= 70 and mom20 > 0:
-                fill = opens[i + 1] * (1 + SLIPPAGE_SIDE)
-                entry = {"index": i + 1, "price": fill, "date": rows[i + 1]["date"]}
+            momentum = closes[i] / closes[i - 20] - 1
+            if closes[i] > e20[i] and rs[i] is not None and 45 <= rs[i] <= 70 and momentum > 0:
+                entry = {"index": i + 1, "price": opens[i + 1] * (1 + SLIPPAGE_SIDE), "date": rows[i + 1]["date"]}
                 i += 1
                 continue
         else:
             held = i - entry["index"] + 1
-            exit_signal = closes[i] < e20[i] or held >= MAX_HOLD
-            if exit_signal and i + 1 < len(rows):
+            if closes[i] < e20[i] or held >= MAX_HOLD:
                 exit_price = opens[i + 1] * (1 - SLIPPAGE_SIDE)
                 net = (exit_price * (1 - FEE_SIDE)) / (entry["price"] * (1 + FEE_SIDE)) - 1
                 trades.append({"entry_date": entry["date"], "exit_date": rows[i + 1]["date"], "net_return_pct": round(net * 100, 4), "holding_sessions": held})
@@ -120,53 +112,87 @@ def backtest(rows):
 
 def main():
     payload = load_payload()
-    stocks = payload.get("stocks") or []
-    universe = payload.get("universe") or []
+    stocks, universe = payload.get("stocks") or [], payload.get("universe") or []
     today = datetime.now(timezone.utc).date()
-    success = failures = 0
-    issue_counts = {}
-    all_trades = []
-    latest_dates = []
-    valid_symbols = 0
+    issue_counts, latest_dates, all_trades, per_symbol = {}, [], [], []
+    retrieval_success = 0
+    scanner_eligible = 0
+    clean_backtest_symbols = 0
+
     for stock in stocks:
         rows, issues, dates = audit_stock(stock)
         if rows and not stock.get("error"):
-            success += 1
-        else:
-            failures += 1
-        if rows and dates:
+            retrieval_success += 1
+        if dates:
             latest_dates.append(dates[-1])
-        if not issues and len(rows) >= 80:
-            valid_symbols += 1
         for issue in issues:
             issue_counts[issue] = issue_counts.get(issue, 0) + 1
-        if len(rows) >= 80 and not issues:
-            for trade in backtest(rows):
-                trade["code"] = stock.get("code")
-                all_trades.append(trade)
+        # Match the app's minimum history rule for scan eligibility.
+        if len(rows) >= 60 and not stock.get("error"):
+            scanner_eligible += 1
+        # Exclude the entire symbol from strategy testing if any OHLC/date
+        # integrity issue exists; do not silently trade through bad candles.
+        if len(rows) >= 80 and not issues and not stock.get("error"):
+            trades = backtest(rows)
+            clean_backtest_symbols += 1
+            all_trades.extend(trades)
+            if trades:
+                returns = [t["net_return_pct"] for t in trades]
+                per_symbol.append({
+                    "code": stock.get("code"),
+                    "name": stock.get("name"),
+                    "trade_count": len(returns),
+                    "win_rate_pct": round(sum(x > 0 for x in returns) / len(returns) * 100, 2),
+                    "mean_trade_return_pct": round(mean(returns), 4),
+                    "symbol_compounded_return_pct": round((math.prod(1 + x / 100 for x in returns) - 1) * 100, 4),
+                })
+                for trade in trades:
+                    all_trades.append({**trade, "code": stock.get("code")})
 
-    latest = max(latest_dates).isoformat() if latest_dates else None
-    age_days = (today - max(latest_dates)).days if latest_dates else None
+    latest_date = max(latest_dates) if latest_dates else None
+    latest = latest_date.isoformat() if latest_date else None
+    age_days = (today - latest_date).days if latest_date else None
     returns = [x["net_return_pct"] for x in all_trades]
-    wins = [x for x in returns if x > 0]
-    losses = [x for x in returns if x < 0]
+    wins, losses = [x for x in returns if x > 0], [x for x in returns if x < 0]
     gross_win, gross_loss = sum(wins), abs(sum(losses))
-    compounded = math.prod(1 + x / 100 for x in returns) - 1 if returns else 0
-    status = "PASS"
-    warnings = []
-    if not stocks or success == 0:
+    symbol_returns = [x["symbol_compounded_return_pct"] for x in per_symbol]
+
+    status, warnings = "PASS", []
+    if not stocks or retrieval_success == 0:
         status = "FAIL"
         warnings.append("No usable stock price data.")
     if age_days is None or age_days > 7:
         status = "FAIL"
         warnings.append("Latest market data is older than 7 calendar days or unavailable.")
-    if stocks and failures / len(stocks) > 0.10:
+    if stocks and (len(stocks) - scanner_eligible) / len(stocks) > 0.10:
         status = "WARN" if status != "FAIL" else status
-        warnings.append("More than 10% of symbols failed data retrieval.")
-    if len(all_trades) < 100:
-        warnings.append("Diagnostic backtest has fewer than 100 trades; results are not decision-grade.")
+        warnings.append("More than 10% of symbols are not eligible for the app's 60-session scan.")
+    integrity_issues = sum(v for k, v in issue_counts.items() if k not in ("fewer_than_60_sessions",))
+    if integrity_issues:
+        status = "WARN" if status != "FAIL" else status
+        warnings.append("OHLC/date/volume integrity issues detected; affected symbols were excluded from diagnostic backtesting.")
+    if len(returns) < 100:
+        warnings.append("Diagnostic benchmark has fewer than 100 trades; results are not decision-grade.")
+    if len(per_symbol) < 30:
+        warnings.append("Fewer than 30 symbols produced clean diagnostic trades; cross-sectional conclusions are limited.")
+
+    benchmark = {
+        "rule": "close>EMA20; RSI14 45-70; 20-session momentum positive; next-session open entry; exit next open after close<EMA20 or 10 sessions",
+        "fee_each_side_pct": FEE_SIDE * 100,
+        "slippage_each_side_pct": SLIPPAGE_SIDE * 100,
+        "trade_count": len(returns),
+        "symbols_tested_with_trades": len(per_symbol),
+        "win_rate_pct": round(len(wins) / len(returns) * 100, 2) if returns else None,
+        "mean_trade_return_pct": round(mean(returns), 4) if returns else None,
+        "profit_factor": round(gross_win / gross_loss, 3) if gross_loss else (None if not gross_win else "infinity"),
+        "median_per_symbol_compounded_return_pct": round(median(symbol_returns), 4) if symbol_returns else None,
+        "mean_per_symbol_compounded_return_pct": round(mean(symbol_returns), 4) if symbol_returns else None,
+        "best_per_symbol_compounded_return_pct": round(max(symbol_returns), 4) if symbol_returns else None,
+        "worst_per_symbol_compounded_return_pct": round(min(symbol_returns), 4) if symbol_returns else None,
+        "warning": "Per-symbol sequences are compounded independently; no cross-symbol trade concatenation. This is a diagnostic benchmark, not the app's production strategies."
+    }
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": status,
         "data_source": payload.get("source"),
@@ -175,50 +201,42 @@ def main():
         "latest_session_age_days": age_days,
         "universe_count": len(universe) or payload.get("universe_count"),
         "price_data_count": len(stocks),
-        "retrieval_success_count": success,
-        "retrieval_failure_count": failures,
-        "symbols_with_60plus_clean_rows": valid_symbols,
+        "retrieval_success_count": retrieval_success,
+        "retrieval_failure_count": len(stocks) - retrieval_success,
+        "app_scan_eligible_count_60plus": scanner_eligible,
+        "clean_symbols_tested": clean_backtest_symbols,
         "data_issue_counts": issue_counts,
-        "diagnostic_backtest": {
-            "rule": "close>EMA20; RSI14 45-70; 20-session momentum positive; next-session open entry; exit next open after close<EMA20 or 10 sessions",
-            "fee_each_side_pct": FEE_SIDE * 100,
-            "slippage_each_side_pct": SLIPPAGE_SIDE * 100,
-            "trade_count": len(returns),
-            "win_rate_pct": round(len(wins) / len(returns) * 100, 2) if returns else None,
-            "mean_trade_return_pct": round(mean(returns), 4) if returns else None,
-            "compounded_trade_sequence_return_pct": round(compounded * 100, 4),
-            "profit_factor": round(gross_win / gross_loss, 3) if gross_loss else (None if not gross_win else "infinity"),
-            "warning": "This is a fixed diagnostic benchmark, not the app's three production strategies and not an investment recommendation."
-        },
+        "diagnostic_backtest": benchmark,
         "warnings": warnings,
+        "per_symbol_results": sorted(per_symbol, key=lambda x: x["symbol_compounded_return_pct"], reverse=True),
         "sample_trades": all_trades[-30:]
     }
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "latest.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    dated = OUT / (today.isoformat() + ".json")
-    dated.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    (OUT / (today.isoformat() + ".json")).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     lines = [
-        "# STOCK LAB daily data QA",
-        "",
+        "# STOCK LAB daily data QA", "",
         f"- Status: **{status}**",
         f"- Latest session: {latest} (age: {age_days} days)",
         f"- Universe / data files: {report['universe_count']} / {len(stocks)}",
-        f"- Retrieval success / failure: {success} / {failures}",
-        f"- Clean symbols with 60+ sessions: {valid_symbols}",
+        f"- Data retrieval success: {retrieval_success}",
+        f"- App scan-eligible symbols (60+ sessions): {scanner_eligible}",
+        f"- Clean symbols tested: {clean_backtest_symbols}",
         f"- Diagnostic trades: {len(returns)}",
-        f"- Diagnostic win rate: {report['diagnostic_backtest']['win_rate_pct']}",
-        f"- Diagnostic compounded trade-sequence return: {report['diagnostic_backtest']['compounded_trade_sequence_return_pct']}%",
-        "",
-        "## Warnings",
+        f"- Diagnostic trade win rate: {benchmark['win_rate_pct']}",
+        f"- Median per-symbol compounded return: {benchmark['median_per_symbol_compounded_return_pct']}%",
+        "", "## Warnings",
         *(["- " + x for x in warnings] or ["- None"]),
-        "",
-        "## Data issue counts",
+        "", "## Data issue counts",
         *(["- " + k + ": " + str(v) for k, v in sorted(issue_counts.items())] or ["- None"]),
-        "",
-        "> The diagnostic rule is separate from the app's production strategies. It is a monitoring baseline, not a validated strategy or financial advice."
+        "", "> Returns are compounded independently per symbol. Invalid symbols are excluded. This benchmark is not the app's production strategies or investment advice."
     ]
     (OUT / "latest.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("status", "latest_session", "price_data_count", "retrieval_success_count", "retrieval_failure_count", "diagnostic_backtest", "warnings")}, ensure_ascii=False, indent=2))
+    print(json.dumps({
+        "status": status, "latest_session": latest, "price_data_count": len(stocks),
+        "retrieval_success_count": retrieval_success, "app_scan_eligible_count_60plus": scanner_eligible,
+        "data_issue_counts": issue_counts, "diagnostic_backtest": benchmark, "warnings": warnings
+    }, ensure_ascii=False, indent=2))
     if status == "FAIL":
         raise SystemExit("Daily STOCK LAB data QA failed; see stock-lab/reports/latest.md")
 
