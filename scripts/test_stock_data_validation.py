@@ -22,6 +22,9 @@ class NormalizeBarTests(unittest.TestCase):
     def test_rejects_low_above_close(self):
         self.assertIsNone(normalize_bar("2026-12-18", 106, 110, 106, 105, 100))
 
+    def test_rejects_nonpositive_open(self):
+        self.assertIsNone(normalize_bar("2026-12-18", 0, 110, 99, 105, 100))
+
     def test_rejects_nonpositive_close(self):
         self.assertIsNone(normalize_bar("2026-12-18", 1, 1, 1, 0, 100))
 
