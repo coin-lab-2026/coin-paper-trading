@@ -157,7 +157,7 @@ function backtestAllStrategies(){
     const atrPct=tr.reduce((a,b)=>a+b,0)/tr.length/last*100;
     const prev20=Math.max(...h.slice(-21,-1).map(x=>Number(x.high)||Number(x.close)));
     const ts=(last>e20?10:0)+(e20>e50?10:0)+(e20>e20prev?10:0),score=Math.round(ts+(ret20>0?15:0)+(rs>=45&&rs<=70?20:0)+(vr>=1?15:0)+(vol<=3?15:5));
-    return {last,e20,e50,rs,vr,day,ret20,vol,atrPct,trend,score,breakout:last>prev20};
+    return {last,e20,e50,e20prev,rs,vr,day,ret20,vol,atrPct,trend,score,breakout:last>prev20};
   };
   const defs=[
     {id:'aggressive',name:'공격형',rule:x=>x.last>x.e20&&x.e20>x.e50&&x.e20>x.e20prev&&x.ret20>1&&x.rs>=50&&x.rs<=78&&x.vr>=1.3&&x.breakout},
