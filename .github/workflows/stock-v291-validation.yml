@@ -37,8 +37,8 @@ jobs:
         run: node --check /tmp/stock-lab-v291-inline.js
       - name: Python syntax and strict OHLCV normalization unit tests
         run: |
-          python -m py_compile scripts/update_stock_data.py scripts/stock_daily_qa.py scripts/stock_data_validation.py scripts/stock_strategy_multisymbol_qa.py scripts/stock_intraday_execution.py
-          python -m unittest scripts.test_stock_data_validation scripts.test_stock_intraday_execution
+          python -m py_compile scripts/update_stock_data.py scripts/stock_daily_qa.py scripts/stock_data_validation.py scripts/stock_strategy_multisymbol_qa.py scripts/stock_intraday_execution.py scripts/stock_portfolio_risk.py
+          python -m unittest scripts.test_stock_data_validation scripts.test_stock_intraday_execution scripts.test_stock_portfolio_risk
       - name: Full-universe data integrity and diagnostic benchmark
         run: python scripts/stock_daily_qa.py
       - name: Multi-symbol production strategy walk-forward gate
