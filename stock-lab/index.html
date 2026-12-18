@@ -187,7 +187,7 @@ function backtestAllStrategies(){
     }
     if(qty>0){const proceeds=qty*close.at(-1)*(1-slip)*(1-fee),net=proceeds-cost;cash+=proceeds;trades++;if(net>0){wins++;grossWin+=net}else grossLoss+=Math.abs(net)}
     const profit=cash-INITIAL_CAPITAL,fmt=n=>Number(n).toFixed(2)+'%',avg=n=>n.length?n.reduce((a,b)=>a+b,0)/n.length:null;
-    return {...def,trades,wins,winRate:trades?wins/trades*100:0,returnPct:profit/INITIAL_CAPITAL*100,mdd,profit,avgWinLossRatio:wins&&trades>wins&&grossLoss>0?(grossWin/wins)/(grossLoss/(trades-wins)):null,profitFactor:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),signals,forward:Object.fromEntries([5,10,20].map(n=>[n,{avg:avg(forward[n]),hit:forward[n].length?forward[n].filter(v=>v>0).length/forward[n].length*100:null,count:forward[n].length}]))};
+    return {...def,trades,wins,winRate:trades?wins/trades*100:0,returnPct:profit/INITIAL_CAPITAL*100,mdd,profit,avgWinLossRatio:wins&&grossLoss===0?Infinity:wins&&trades>wins&&grossLoss>0?(grossWin/wins)/(grossLoss/(trades-wins)):null,profitFactor:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),signals,forward:Object.fromEntries([5,10,20].map(n=>[n,{avg:avg(forward[n]),hit:forward[n].length?forward[n].filter(v=>v>0).length/forward[n].length*100:null,count:forward[n].length}]))};
   });
   const start=rows[firstTestIndex].date||rows[firstTestIndex].datetime||'최근 1년 시작',end=rows.at(-1).date||rows.at(-1).datetime||'최근 거래일',days=rows.length-firstTestIndex;
   const best=[...results].sort((a,b)=>b.returnPct-a.returnPct)[0];
