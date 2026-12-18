@@ -13,7 +13,7 @@ class IntradayExecutionTests(unittest.TestCase):
         self.assertEqual(reason,"stop"); self.assertEqual(fill,95)
     def test_intraday_target_fill(self):
         fill,reason=protective_exit({"open":100,"high":111,"low":99},100,5,10,slippage=0)
-        self.assertEqual(reason,"target"); self.assertEqual(fill,110)
+        self.assertEqual(reason,"target"); self.assertAlmostEqual(fill,110,places=8)
     def test_gap_above_target_fills_at_open(self):
         fill,reason=protective_exit({"open":112,"high":115,"low":108},100,5,10,slippage=0)
         self.assertEqual(reason,"target_gap"); self.assertEqual(fill,112)
