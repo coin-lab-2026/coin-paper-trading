@@ -56,7 +56,21 @@ try:
         raise RuntimeError("Cached KRX listing returned no eligible KOSPI/KOSDAQ symbols")
 except Exception as exc:
     listing_error = str(exc)[:240]
-    raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing from public cache: " + listing_error) from exc
+    # GitHub's unauthenticated API has a low shared rate limit. Reuse the
+    # last successfully published full listing when the cache API is throttled.
+    previous_file = Path(__file__).resolve().parents[1] / "stock-lab" / "data" / "daily.json"
+    previous_universe = []
+    if previous_file.exists():
+        try:
+            previous = json.loads(previous_file.read_text(encoding="utf-8"))
+            previous_universe = previous.get("universe", [])
+        except Exception:
+            previous_universe = []
+    if previous_universe:
+        universe = previous_universe
+        print(f"Listing API unavailable ({listing_error}); reusing {len(universe)} cached KRX symbols.")
+    else:
+        raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing and no prior listing cache exists: " + listing_error) from exc
 
 start = (datetime.now(timezone.utc).date() - timedelta(days=260)).isoformat()
 from concurrent.futures import ThreadPoolExecutor, as_completed
