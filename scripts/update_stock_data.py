@@ -149,14 +149,15 @@ payload = {
     "universe_as_of": listing_date,
     "stocks": stocks,
 }
-# Keep the market scanner payload compact for iPhone: 340 recent sessions.
+# Keep the market scanner payload compact for iPhone. 120 sessions cover
+# EMA50, RSI14, 60-session momentum, volatility, and volume baselines.
 daily_payload = {**payload, "stocks": [
-    {**item, "rows": item["rows"][-340:]} for item in stocks
+    {**item, "rows": item["rows"][-120:]} for item in stocks
 ]}
 out = Path("stock-lab/data/daily.json")
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(json.dumps(daily_payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-print(f"Saved {out}: {success}/{len(stocks)} stocks (latest 340 sessions)")
+print(f"Saved {out}: {success}/{len(stocks)} stocks (latest 120 sessions)")
 
 # The full history is downloaded only when the user opens a three-year
 # backtest. Gzip keeps the single static asset small enough for GitHub Pages.
