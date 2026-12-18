@@ -143,8 +143,8 @@ function backtestAllStrategies(){
   const dated=all.filter(r=>{const d=Date.parse(r.date||r.datetime||r.timestamp||'');return Number.isFinite(d)&&d<=Date.now()});
   let rows=dated.length?dated.filter(r=>Date.parse(r.date||r.datetime||r.timestamp)>=bufferCutoff):all.slice(-352);
   const firstTestIndex=dated.length?rows.findIndex(r=>Date.parse(r.date||r.datetime||r.timestamp)>=cutoff):Math.max(60,rows.length-252);
-  if(rows.length>0&&dated.length&&(firstTestIndex<60||rows.length-firstTestIndex<100)){$('btV22').textContent='최근 1년 백테스트에 필요한 60거래일 지표 준비 구간과 최소 100거래일 검증 구간이 부족합니다. 데이터를 갱신해 주세요.';return}
-  if(rows.length<160||rows.slice(-30).some(r=>!(Number(r.volume)>0))){$('btV22').textContent='백테스트에는 지표 준비 구간을 포함한 유효한 OHLCV 데이터가 필요합니다.';return}
+  if(firstTestIndex<60||rows.length-firstTestIndex<220){$('btV22').textContent='최근 1년 검증 구간에 최소 220거래일과 60거래일 지표 준비 데이터가 필요합니다. 데이터 범위를 확인해 주세요.';return}
+  if(rows.length<280||rows.slice(-30).some(r=>!(Number(r.volume)>0))){$('btV22').textContent='백테스트에는 지표 준비 구간을 포함한 최소 280개 일봉과 유효한 OHLCV 데이터가 필요합니다.';return}
   const close=rows.map(r=>Number(r.close)),fee=FEE,slip=.001;
   const ema=(a,p)=>{const k=2/(p+1);let v=a[0];for(let j=1;j<a.length;j++)v=a[j]*k+v*(1-k);return v};
   const rsi=a=>{const w=a.slice(-15);let g=0,l=0;for(let j=1;j<w.length;j++){const d=w[j]-w[j-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+(g/14)/(l/14))};
