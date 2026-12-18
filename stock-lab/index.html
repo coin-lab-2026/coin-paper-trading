@@ -161,7 +161,7 @@ async function backtestAllStrategies(){
     rows=await loadOneYearHistory(current.code);
     const cutoff=Date.now()-365.25*86400000;
     firstTestIndex=rows.findIndex(r=>Date.parse(r.date||r.datetime||r.timestamp||'')>=cutoff);
-    if(firstTestIndex<60||rows.length-firstTestIndex<180)throw Error('최근 1년 백테스트 데이터가 부족합니다. 확보된 데이터 기간을 확인해 주세요.');
+    if(firstTestIndex<60||rows.length-firstTestIndex<60)throw Error('최소 60거래일의 검증 데이터가 필요합니다. 확보된 데이터가 더 짧으면 기간을 줄여 다시 수집해 주세요.');
     if(rows.slice(-30).some(r=>!(Number(r.volume)>0)))throw Error('최근 30거래일 거래량 데이터가 불완전합니다.');
   }catch(error){$('btV22').textContent='1년 백테스트를 시작할 수 없습니다: '+error.message;button.disabled=false;return}
   const close=rows.map(r=>Number(r.close)),fee=FEE,slip=.001;
