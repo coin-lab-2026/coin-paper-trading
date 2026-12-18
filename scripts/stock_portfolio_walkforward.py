@@ -92,9 +92,9 @@ def run_portfolio(stocks):
         for code,p in list(positions.items()):
             if code not in signals: continue
             st,i,s=signals[code]; rows=st["rows"]; bar=rows[i]; nxt=rows[i+1]
-            p["held"]+=1; p["peak"]=max(p["peak"],float(bar["high"]))
+            p["held"]+=1; prior_peak=p["peak"]
             stop,target,activation,distance=p["plan"]
-            trail=p["peak"]*(1-distance/100) if (p["peak"]/p["entry"]-1)*100>=activation else None
+            trail=prior_peak*(1-distance/100) if (prior_peak/p["entry"]-1)*100>=activation else None
             stop_price=p["entry"]*(1-stop/100)
             if trail is not None: stop_price=max(stop_price,trail)
             o,h,l=float(bar["open"]),float(bar["high"]),float(bar["low"])
@@ -107,6 +107,7 @@ def run_portfolio(stocks):
                 fill=float(nxt["open"])*(1-SLIP); reason="trend_exit"
             elif p["held"]>=MAX_HOLD:
                 fill=float(nxt["open"])*(1-SLIP); reason="time_exit"
+            if fill is None: p["peak"]=max(prior_peak,float(bar["high"]))
             if fill is not None:
                 proceeds=p["qty"]*fill*(1-FEE); pnl=proceeds-p["cost"]; cash+=proceeds
                 trades+=1; wins+=pnl>0; realized.append(pnl); reason_counts[reason]+=1
