@@ -83,7 +83,7 @@ def run_portfolio(stocks):
         for code,p in positions.items():
             if code in signals: p["last"]=signals[code][2]["close"]
         equity=cash+sum(p["qty"]*p["last"] for p in positions.values())
-        if di==0: day_start=equity
+        day_start=equity
         equity_peak=max(equity_peak,equity)
         dd=equity/equity_peak-1
         if dd<=-MAX_DRAWDOWN: streak_lock=max(streak_lock,STREAK_COOLDOWN)
@@ -123,6 +123,7 @@ def run_portfolio(stocks):
         exposure=.60 if breadth>=.60 and avg_ret>=0 else 0 if breadth<.35 or avg_ret< -1 else .50
         equity=cash+sum(p["qty"]*p["last"] for p in positions.values())
         equity_peak=max(equity_peak,equity); dd=equity/equity_peak-1
+        if (day_start-equity)/max(1,day_start)>=DAILY_LOSS_LIMIT: daily_locked=True
         curve.append({"date":date,"equity":round(equity,2),"drawdown_pct":round(dd*100,3),"cash_pct":round(cash/max(equity,1)*100,2)})
         if daily_locked or streak_lock>0 or dd<=-MAX_DRAWDOWN: continue
         target_value=equity*exposure
@@ -139,7 +140,7 @@ def run_portfolio(stocks):
             cost=qty*fill*(1+FEE)
             if cost>cash: continue
             cash-=cost; value=qty*fill; held_value+=value
-            positions[st["code"]]={"qty":qty,"entry":fill,"cost":cost,"last":s["close"],"peak":float(rows[i+1]["open"]),"held":0,"plan":(stop,target,activation,distance)}
+            positions[st["code"]]={"qty":qty,"entry":fill,"cost":cost,"last":fill,"peak":float(rows[i+1]["open"]),"held":0,"plan":(stop,target,activation,distance)}
     # Liquidate all remaining positions at their last observed close, with costs.
     for code,p in list(positions.items()):
         proceeds=p["qty"]*p["last"]*(1-SLIP)*(1-FEE); pnl=proceeds-p["cost"]; cash+=proceeds
