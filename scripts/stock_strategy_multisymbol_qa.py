@@ -18,7 +18,6 @@ SLIP = 0.001
 MIN_TRADES = 20
 MIN_SYMBOLS = 30
 INITIAL_CAPITAL = 10_000_000
-MAX_HOLD = 20
 
 def ema(values, period):
     k=2/(period+1); out=[]; v=values[0]
@@ -80,7 +79,7 @@ def exit_plan(s):
     return stop,target,activation,distance
 
 def run_symbol(rows, name, split):
-    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; entry_i=0
+    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0
     trades=[]; equity_peak=INITIAL_CAPITAL; mdd=0; signals=0
     for i in range(60,len(rows)-1):
         s=signal(rows,i)
@@ -106,13 +105,13 @@ def run_symbol(rows, name, split):
         if not qty and not exited and s and allowed(s,name):
             fill=next_open*(1+SLIP)
             # Per-symbol test uses the same maximum-name exposure cap; risk sizing is
-            # constrained to 1% of virtual equity at the strategy stop distance.
+            # constrained to 0.5% of virtual equity at the strategy stop distance.
             stop_pct,target_pct,activation,distance=exit_plan(s)
             risk_cap=cash*.005/(stop_pct/100); cap=INITIAL_CAPITAL*.10
             spend=min(cap,risk_cap,cash/(1+FEE+SLIP))
             shares=math.floor(spend/fill)
             if shares>0:
-                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); entry_i=i+1
+                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"])
         equity=cash+qty*close; equity_peak=max(equity_peak,equity); mdd=min(mdd,(equity/equity_peak-1)*100)
     if qty:
         fill=float(rows[-1]["close"])*(1-SLIP); proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
