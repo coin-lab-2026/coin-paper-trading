@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a same-origin daily OHLCV cache for STOCK LAB V2.1."""
+"""Build a same-origin daily OHLCV cache for STOCK LAB V2.2."""
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -88,7 +88,9 @@ def fetch_one(stock):
             if frame is None or frame.empty or "Close" not in frame:
                 raise RuntimeError("일봉 데이터가 비어 있습니다")
             available = [column for column in ["Open", "High", "Low", "Close", "Volume"] if column in frame.columns]
-            frame = frame[available].dropna(subset=["Close"]).tail(180)
+            # Keep at least a full rolling year of trading sessions plus indicator warm-up.
+            # 400 calendar days typically contain about 270 Korean trading sessions.
+            frame = frame[available].dropna(subset=["Close"]).tail(300)
             item["rows"] = []
             for idx, row in frame.iterrows():
                 close = float(row["Close"])
