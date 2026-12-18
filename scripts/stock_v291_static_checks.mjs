@@ -3,6 +3,11 @@ import fs from "node:fs";
 
 const html = fs.readFileSync("stock-lab/index.html", "utf8");
 const ingestion = fs.readFileSync("scripts/update_stock_data.py", "utf8");
+const serviceWorker = fs.readFileSync("stock-lab/sw.js", "utf8");
+assert.match(html, /<title>STOCK LAB V2\\.9\\.2/);
+assert.match(html, /<h1>STOCK LAB V2\\.9\\.2/);
+assert.ok(serviceWorker.includes("stock-lab-shell-v2-9-2"), "Service-worker cache must be versioned for V2.9.2");
+assert.ok(!html.includes("V2.8은 자동운용"), "Remove stale V2.8 release note");
 const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x => x[1]);
 assert.equal(scripts.length, 1, "Expected one inline application script");
 fs.writeFileSync("/tmp/stock-lab-v291-inline.js", scripts[0]);
