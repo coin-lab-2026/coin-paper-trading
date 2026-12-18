@@ -20,7 +20,13 @@ const required = [
   "regime='위험 회피';exposure=0",
   "buyPrice=openPrice*(1+slippage),sellPrice=openPrice*(1-slippage)",
   "exitFill=nextOpen*(1-slip)",
-  "qty===0&&!exitedThisBar&&def.rule(sig)"
+  "qty===0&&!exitedThisBar&&def.rule(sig)",
+  "holdingSessions",
+  "state.reentryLocks[code]={remaining:5",
+  "x.score>=75&&x.trend&&Number(x.volumeRatio)>=1.3",
+  "function portfolioEntryGuard()",
+  "state.lossStreakLockRemaining=5",
+  "Number(p.holdingSessions)||0)>=20"
 ];
 for (const fragment of required) {
   assert.ok(html.includes(fragment), "Missing V2.9.1 safety invariant: " + fragment);
