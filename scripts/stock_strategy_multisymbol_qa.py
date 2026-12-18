@@ -62,7 +62,7 @@ def exit_plan(s):
     return stop,target,max(2,min(5,s["atr"]))
 
 def run_symbol(rows, name, split):
-    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; entry_i=0
+    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; entry_i=0; fixed_stop=fixed_target=trail_dist=0
     trades=[]; equity_peak=INITIAL_CAPITAL; mdd=0; signals=0
     for i in range(60,len(rows)-1):
         s=signal(rows,i)
@@ -71,12 +71,11 @@ def run_symbol(rows, name, split):
         bar=rows[i]; nxt=rows[i+1]; close=float(bar["close"]); next_open=float(nxt["open"])
         exited=False
         if qty:
-            stop_pct,target_pct,trail_dist=exit_plan(s or {"atr":2})
-            stop=entry*(1-stop_pct/100); target=entry*(1+target_pct/100)
             peak=max(peak,float(bar["high"]))
-            trail_active=(peak/entry-1)*100>=target_pct*.6
+            trail_active=(peak/entry-1)*100>=fixed_target*.6
             trail=peak*(1-trail_dist/100) if trail_active else None
-            protective=min([x for x in (stop,trail) if x is not None])
+            stop=entry*(1-fixed_stop/100); target=entry*(1+fixed_target/100)
+            protective=max([x for x in (stop,trail) if x is not None])
             lo=float(bar["low"]); hi=float(bar["high"]); op=float(bar["open"])
             fill=None; reason=None
             # Gap-through stop is filled at open, not the stale stop price.
@@ -89,17 +88,17 @@ def run_symbol(rows, name, split):
             if fill is not None:
                 proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
                 trades.append({"net_return_pct":net/max(cost,1)*100,"pnl":net,"reason":reason,"exit_date":nxt["date"] if reason=="next_open_signal" else bar["date"]})
-                qty=0; entry=cost=peak=0; exited=True
+                qty=0; entry=cost=peak=0; fixed_stop=fixed_target=trail_dist=0; exited=True
         if not qty and not exited and s and allowed(s,name):
             fill=next_open*(1+SLIP)
             # Per-symbol test uses the same maximum-name exposure cap; risk sizing is
             # constrained to 1% of virtual equity at the strategy stop distance.
-            stop_pct,_,_=exit_plan(s)
+            stop_pct,target_pct,trail_dist=exit_plan(s)
             risk_cap=cash*.01/(stop_pct/100); cap=INITIAL_CAPITAL*.10
             spend=min(cap,risk_cap,cash/(1+FEE+SLIP))
             shares=math.floor(spend/fill)
             if shares>0:
-                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); entry_i=i+1
+                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); entry_i=i+1; fixed_stop=stop_pct; fixed_target=target_pct
         equity=cash+qty*close; equity_peak=max(equity_peak,equity); mdd=min(mdd,(equity/equity_peak-1)*100)
     if qty:
         fill=float(rows[-1]["close"])*(1-SLIP); proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
