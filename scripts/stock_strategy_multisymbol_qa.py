@@ -9,7 +9,7 @@ import gzip, json, math
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean, median
-from scripts.stock_intraday_execution import protective_exit, trailing_stop_price
+from stock_intraday_execution import protective_exit, trailing_stop_price
 
 DATA = Path("stock-lab/data/history-1y.json.gz")
 OUT = Path("stock-lab/reports")
