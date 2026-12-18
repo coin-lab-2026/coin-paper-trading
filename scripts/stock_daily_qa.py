@@ -116,6 +116,7 @@ def main():
     today = datetime.now(timezone.utc).date()
     issue_counts, latest_dates, all_trades, per_symbol = {}, [], [], []
     retrieval_success = 0
+    rejected_ohlc_rows = sum(int(x.get("invalid_ohlc_rows") or 0) for x in stocks)
     scanner_eligible = 0
     clean_backtest_symbols = 0
 
@@ -202,6 +203,7 @@ def main():
         "price_data_count": len(stocks),
         "retrieval_success_count": retrieval_success,
         "retrieval_failure_count": len(stocks) - retrieval_success,
+        "rejected_ohlc_rows_at_ingestion": rejected_ohlc_rows,
         "app_scan_eligible_count_60plus": scanner_eligible,
         "clean_symbols_tested": clean_backtest_symbols,
         "data_issue_counts": issue_counts,
@@ -219,6 +221,7 @@ def main():
         f"- Latest session: {latest} (age: {age_days} days)",
         f"- Universe / data files: {report['universe_count']} / {len(stocks)}",
         f"- Data retrieval success: {retrieval_success}",
+        f"- Invalid OHLC rows rejected during ingestion: {rejected_ohlc_rows}",
         f"- App scan-eligible symbols (60+ sessions): {scanner_eligible}",
         f"- Clean symbols tested: {clean_backtest_symbols}",
         f"- Diagnostic trades: {len(returns)}",
