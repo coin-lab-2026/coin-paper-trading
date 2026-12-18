@@ -25,11 +25,11 @@ universe = []
 listing_error = None
 try:
     listing = fdr.StockListing("KRX")
-    required = {"Symbol", "Name", "Market"}
+    required = {"Code", "Name", "Market"}
     if not required.issubset(set(listing.columns)):
         raise RuntimeError("Unexpected KRX listing columns: " + str(list(listing.columns)))
     for _, row in listing.iterrows():
-        code = str(row["Symbol"]).strip().zfill(6)
+        code = str(row["Code"]).strip().zfill(6)
         market = str(row["Market"]).strip().upper()
         name = str(row["Name"]).strip()
         if market not in {"KOSPI", "KOSDAQ"} or len(code) != 6 or not code.isdigit() or not name:
