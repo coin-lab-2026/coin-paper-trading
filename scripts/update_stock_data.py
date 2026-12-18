@@ -83,8 +83,8 @@ except Exception as exc:
         raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing and no prior listing cache exists: " + listing_error) from exc
 
 # Fetch at most one year of backtest data plus indicator warm-up.
-# 430 calendar days provide roughly one year of trading sessions plus warm-up.
-start = (datetime.now(timezone.utc).date() - timedelta(days=430)).isoformat()
+# 500 calendar days provide up to one year of sessions plus 60 warm-up sessions.
+start = (datetime.now(timezone.utc).date() - timedelta(days=500)).isoformat()
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
