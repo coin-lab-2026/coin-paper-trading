@@ -42,7 +42,7 @@ async function fetchDaily(code){
   const data=await loadDailyData(),item=window._stockDataByCode?.[code]||data.stocks?.find(x=>x.code===code);
   if(!item)throw Error('종목 목록은 확보했지만 해당 종목의 일봉 가격 데이터는 아직 연결 대기 중입니다.');
   if(item.error||!item.rows||item.rows.length<60)throw Error(item.error||'분석 가능한 일봉 데이터가 60개 미만입니다');
-  const rows=item.rows.filter(x=>Number.isFinite(Number(x.close))&&Number(x.close)>0),a=rows.map(x=>Number(x.close));
+  const timeKst=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()),beforeDailyClose=timeKst<'16:30';const rows=item.rows.filter(x=>Number.isFinite(Number(x.close))&&Number(x.close)>0&&!(beforeDailyClose&&x.date===koreaDateKey())),a=rows.map(x=>Number(x.close));
   if(a.length<60)throw Error('유효한 일봉 데이터가 60개 미만입니다');
   const e20=emaSeries(a,20),e50=emaSeries(a,50),price=a.at(-1),ema=e20.at(-1),emaPrev=e20.at(-6),ema50=e50.at(-1),rsi=calcRsi(a);
   const ret5=(price/a.at(-6)-1)*100,ret20=(price/a.at(-21)-1)*100,ret60=a.length>60?(price/a.at(-61)-1)*100:null;
