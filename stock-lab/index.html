@@ -138,7 +138,7 @@ function backtest(){
     if(qty>0){
       peak=Math.max(peak,openPrice);
       const move=(sellPrice/entryPrice-1)*100,peakMove=(peak/entryPrice-1)*100,plan=adaptiveExitPlan(sig.volatility,sig.score,sig.atrPct);
-      const trailHit=peakMove>=plan.trailActivationPct&&(peak-price)/peak*100>=plan.trailDistancePct;
+      const trailHit=peakMove>=plan.trailActivationPct&&(peak-sellPrice)/peak*100>=plan.trailDistancePct;
       if(move<=-plan.stopPct||move>=plan.targetPct||trailHit||!sig.trend){
         const proceeds=qty*sellPrice*(1-fee),net=proceeds-entryCost;cash+=proceeds;realized+=net;trades++;if(net>0)wins++;qty=0;entryPrice=0;entryCost=0;peak=0;
       }
