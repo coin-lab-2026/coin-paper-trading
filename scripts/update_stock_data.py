@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import FinanceDataReader as fdr
+import pandas as pd
 
 UNIVERSE = [
     ("005930", "삼성전자", "KOSPI"), ("000660", "SK하이닉스", "KOSPI"),
@@ -19,29 +20,43 @@ UNIVERSE = [
     ("086520", "에코프로", "KOSDAQ"), ("293490", "카카오게임즈", "KOSDAQ"),
 ]
 
-# Collect the full KOSPI + KOSDAQ common-stock universe first.
-# Daily price histories remain limited to the 20-stock validation set for now.
+# Collect the full KOSPI + KOSDAQ universe from FinanceDataReader's
+# public GitHub cache. The live KRX endpoint can deny cloud-runner requests.
 universe = []
 listing_error = None
 try:
-    listing = fdr.StockListing("KRX")
-    required = {"Code", "Name", "Market"}
+    import re
+    import requests
+    cache_api = "https://api.github.com/repos/FinanceData/fdr_krx_data_cache/contents/data/listing/krx?per_page=100"
+    response = requests.get(cache_api, timeout=30, headers={"Accept": "application/vnd.github+json"})
+    response.raise_for_status()
+    files = response.json()
+    dated_files = [
+        (item["name"][:-4], item["download_url"])
+        for item in files
+        if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}\\.csv", item.get("name", ""))
+    ]
+    if not dated_files:
+        raise RuntimeError("No dated KRX listing cache files found")
+    listing_date, listing_url = max(dated_files, key=lambda x: x[0])
+    listing = pd.read_csv(listing_url, dtype={"Code": str}, encoding="utf-8-sig")
+    required = {"Code", "Name", "MarketId"}
     if not required.issubset(set(listing.columns)):
-        raise RuntimeError("Unexpected KRX listing columns: " + str(list(listing.columns)))
+        raise RuntimeError("Unexpected cached KRX listing columns: " + str(list(listing.columns)))
     for _, row in listing.iterrows():
         code = str(row["Code"]).strip().zfill(6)
-        market = str(row["Market"]).strip().upper()
+        market_id = str(row["MarketId"]).strip().upper()
         name = str(row["Name"]).strip()
-        if market not in {"KOSPI", "KOSDAQ"} or len(code) != 6 or not code.isdigit() or not name:
-            continue
-        universe.append({"code": code, "name": name, "market": market})
+        market = {"STK": "KOSPI", "KSQ": "KOSDAQ"}.get(market_id)
+        if market and len(code) == 6 and code.isdigit() and name:
+            universe.append({"code": code, "name": name, "market": market})
     universe = list({(x["market"], x["code"]): x for x in universe}.values())
     universe.sort(key=lambda x: (x["market"], x["code"]))
     if not universe:
-        raise RuntimeError("KOSPI/KOSDAQ listing returned no eligible common stocks")
+        raise RuntimeError("Cached KRX listing returned no eligible KOSPI/KOSDAQ symbols")
 except Exception as exc:
     listing_error = str(exc)[:240]
-    raise RuntimeError("Failed to collect full KOSPI/KOSDAQ listing: " + listing_error) from exc
+    raise RuntimeError("Failed to collect KOSPI/KOSDAQ listing from public cache: " + listing_error) from exc
 
 start = (datetime.now(timezone.utc).date() - timedelta(days=260)).isoformat()
 stocks = []
@@ -66,7 +81,7 @@ for code, name, market in UNIVERSE:
 success = sum(bool(x["rows"]) and not x["error"] for x in stocks)
 payload = {
     "schema_version": 1,
-    "source": "FinanceDataReader / Naver Finance daily",
+    "source": "FinanceDataReader / Naver Finance daily; KRX listing cache via FinanceData GitHub",
     "generated_at": datetime.now(timezone.utc).isoformat(),
     "requested_from": start,
     "success_count": success,
@@ -78,6 +93,7 @@ payload = {
     },
     "universe": universe,
     "universe_error": listing_error,
+    "universe_as_of": listing_date,
     "stocks": stocks,
 }
 out = Path("stock-lab/data/daily.json")
