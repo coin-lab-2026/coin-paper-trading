@@ -33,9 +33,11 @@ jobs:
       - name: Python syntax and strict OHLCV normalization unit tests
         run: |
           python -m py_compile scripts/update_stock_data.py scripts/stock_daily_qa.py scripts/stock_data_validation.py
-          python -m unittest scripts.test_stock_data_validation
+          python -m unittest scripts.test_stock_data_validation scripts.test_stock_intraday_execution
       - name: Full-universe data integrity and diagnostic benchmark
         run: python scripts/stock_daily_qa.py
+      - name: Multi-symbol production strategy walk-forward gate
+        run: python scripts/stock_strategy_multisymbol_qa.py
       - name: Preserve QA report
         if: always()
         uses: actions/upload-artifact@v4
@@ -44,5 +46,6 @@ jobs:
           path: |
             stock-lab/reports/latest.json
             stock-lab/reports/latest.md
+            stock-lab/reports/strategy-multisymbol.json
           if-no-files-found: ignore
           retention-days: 30
