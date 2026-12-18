@@ -22,7 +22,7 @@ const required = [
   "exitFill=nextOpen*(1-slip)",
   "qty===0&&!exitedThisBar&&def.rule(sig)",
   "holdingSessions",
-  "state.reentryLocks[code]={remaining:5",
+  "state.reentryLocks[code]={remaining:6",
   "x.score>=75&&x.trend&&Number(x.volumeRatio)>=1.3",
   "function portfolioEntryGuard()",
   "state.lossStreakLockRemaining=5",
