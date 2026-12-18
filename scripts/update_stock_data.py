@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a same-origin daily OHLCV cache for STOCK LAB."""
+"""Build a same-origin daily OHLCV cache for STOCK LAB V2.1."""
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -87,12 +87,21 @@ def fetch_one(stock):
             frame = fdr.DataReader(code, start=start)
             if frame is None or frame.empty or "Close" not in frame:
                 raise RuntimeError("일봉 데이터가 비어 있습니다")
-            frame = frame[["Close"]].dropna().tail(180)
-            item["rows"] = [
-                {"date": idx.strftime("%Y-%m-%d"), "close": round(float(row["Close"]), 4)}
-                for idx, row in frame.iterrows()
-                if float(row["Close"]) > 0
-            ]
+            available = [column for column in ["Open", "High", "Low", "Close", "Volume"] if column in frame.columns]
+            frame = frame[available].dropna(subset=["Close"]).tail(180)
+            item["rows"] = []
+            for idx, row in frame.iterrows():
+                close = float(row["Close"])
+                if close <= 0:
+                    continue
+                item["rows"].append({
+                    "date": idx.strftime("%Y-%m-%d"),
+                    "open": round(float(row["Open"]), 4) if "Open" in frame.columns and pd.notna(row.get("Open")) else close,
+                    "high": round(float(row["High"]), 4) if "High" in frame.columns and pd.notna(row.get("High")) else close,
+                    "low": round(float(row["Low"]), 4) if "Low" in frame.columns and pd.notna(row.get("Low")) else close,
+                    "close": round(close, 4),
+                    "volume": int(float(row["Volume"])) if "Volume" in frame.columns and pd.notna(row.get("Volume")) and float(row["Volume"]) >= 0 else None,
+                })
             if len(item["rows"]) < 30:
                 raise RuntimeError("분석 가능한 일봉 데이터가 30개 미만입니다")
             return item
