@@ -195,17 +195,18 @@ async function backtestAllStrategies(){
         signals++;
         for(const n of [5,10,20])if(i+n<rows.length){const buy=nextOpen*(1+slip),sell=close[i+n]*(1-slip),ret=(sell*(1-fee))/(buy*(1+fee))-1;forward[n].push(ret*100)}
       }
+      const equityAtClose=cash+qty*px;maxEq=Math.max(maxEq,equityAtClose);mdd=Math.min(mdd,(equityAtClose/maxEq-1)*100);
+      let exitedThisBar=false;
       if(qty>0){
         peak=Math.max(peak,px);const move=(px/entry-1)*100,peakMove=(peak/entry-1)*100,stop=Math.max(2.5,Math.min(8,sig.atrPct*1.5)),target=Math.max(4,Math.min(12,4.5+sig.atrPct*.35)),trail=peakMove>=target*.6&&(peak-px)/peak*100>=Math.max(2,Math.min(5,sig.atrPct));
         if(move<=-stop||move>=target||trail||!sig.trend||i-entryIndex>=20){
-          const proceeds=qty*px*(1-slip)*(1-fee),net=proceeds-cost;cash+=proceeds;trades++;if(net>0){wins++;grossWin+=net}else grossLoss+=Math.abs(net);qty=0;entry=0;cost=0;peak=0;
+          const exitFill=nextOpen*(1-slip),proceeds=qty*exitFill*(1-fee),net=proceeds-cost;cash+=proceeds;trades++;if(net>0){wins++;grossWin+=net}else grossLoss+=Math.abs(net);qty=0;entry=0;cost=0;peak=0;exitedThisBar=true;
         }
       }
-      if(qty===0&&def.rule(sig)){
+      if(qty===0&&!exitedThisBar&&def.rule(sig)){
         const stop=Math.max(2.5,Math.min(8,sig.atrPct*1.5)),equityNow=cash+qty*px,riskCap=equityNow*Number(riskSettings().riskPerTradePct)/100/(stop/100),cap=equityNow*Number(riskSettings().maxPositionPct)/100,spend=Math.min(cap,riskCap,cash/(1+fee+slip));
         if(spend>=10000){const fill=nextOpen*(1+slip),shares=Math.floor(spend/fill);if(shares>0){qty=shares;const notional=shares*fill;entry=fill;peak=fill;cost=notional*(1+fee);cash-=cost;entryIndex=i+1}}
       }
-      const equity=cash+qty*close[i];maxEq=Math.max(maxEq,equity);mdd=Math.min(mdd,(equity/maxEq-1)*100);
     }
     if(qty>0){const proceeds=qty*close.at(-1)*(1-slip)*(1-fee),net=proceeds-cost;cash+=proceeds;trades++;if(net>0){wins++;grossWin+=net}else grossLoss+=Math.abs(net);qty=0}
     maxEq=Math.max(maxEq,cash);mdd=Math.min(mdd,(cash/maxEq-1)*100);
