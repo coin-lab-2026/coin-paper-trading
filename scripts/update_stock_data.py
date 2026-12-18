@@ -34,7 +34,7 @@ try:
     dated_files = [
         (item["name"][:-4], item["download_url"])
         for item in files
-        if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}\\.csv", item.get("name", ""))
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.csv", item.get("name", ""))
     ]
     if not dated_files:
         raise RuntimeError("No dated KRX listing cache files found")
