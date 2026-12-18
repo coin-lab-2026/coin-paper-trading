@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -28,17 +30,44 @@ jobs:
         run: python -m pip install --upgrade pip finance-datareader
       - name: Fetch Korean daily candles
         run: python scripts/update_stock_data.py
-      - name: Publish same-origin data file
+      - name: Publish same-origin data file with conflict recovery
+        shell: bash
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add stock-lab/data/daily.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Refresh STOCK LAB daily market data"
-            # Other repository workflows may update main while this job is
-            # collecting thousands of symbols. Rebase our data commit first.
-            git pull --rebase origin main
-            git push
-          else
+          if git diff --cached --quiet; then
             echo "Daily data is unchanged."
+            exit 0
           fi
+          git commit -m "Refresh STOCK LAB daily market data"
+
+          # The market download takes several minutes. Other commits may update
+          # main while it runs. Rebase repeatedly and preserve this run's newly
+          # generated daily.json if that is the only conflicting path.
+          for attempt in 1 2 3 4 5; do
+            echo "Publish attempt ${attempt}/5"
+            git fetch origin main
+            if ! git rebase origin/main; then
+              conflicts="$(git diff --name-only --diff-filter=U)"
+              if [[ "${conflicts}" == "stock-lab/data/daily.json" ]]; then
+                echo "Only daily.json conflicted; keeping the freshly generated dataset."
+                git checkout --theirs -- stock-lab/data/daily.json
+                git add stock-lab/data/daily.json
+                GIT_EDITOR=true git -c core.editor=true rebase --continue
+              else
+                echo "::error::Unexpected rebase conflict(s): ${conflicts}"
+                git rebase --abort
+                exit 1
+              fi
+            fi
+            if git push origin HEAD:main; then
+              echo "Daily data published successfully."
+              exit 0
+            fi
+            echo "Push raced with another main update; retrying after a fresh fetch."
+            sleep $((attempt * 2))
+          done
+          echo "::error::Could not publish daily data after 5 attempts."
+          exit 1
