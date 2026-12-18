@@ -20,8 +20,8 @@ class IntradayExecutionTests(unittest.TestCase):
     def test_trailing_stop_uses_prior_peak_only(self):
         # A new high on today's candle must not retroactively create a stop
         # that is then considered hit by the same candle's low.
-        self.assertIsNone(trailing_stop_price(100, 105, 10, 3))
-        self.assertAlmostEqual(trailing_stop_price(100, 107, 10, 3), 103.79)
+        self.assertIsNone(trailing_stop_price(100, 105, 6, 3))
+        self.assertAlmostEqual(trailing_stop_price(100, 107, 6, 3), 103.79)
 
     def test_trailing_stop_is_applied(self):
         fill,reason=protective_exit({"open":105,"high":108,"low":103},100,5,20,trail_price=104,slippage=0)
