@@ -10,6 +10,8 @@ on:
       - "scripts/stock_data_validation.py"
       - "scripts/test_stock_data_validation.py"
       - "scripts/stock_strategy_multisymbol_qa.py"
+      - "scripts/stock_portfolio_risk.py"
+      - "scripts/test_stock_portfolio_risk.py"
       - "scripts/stock_intraday_execution.py"
       - "scripts/test_stock_intraday_execution.py"
       - ".github/workflows/stock-v291-validation.yml"
