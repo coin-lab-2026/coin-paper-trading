@@ -24,6 +24,7 @@ UNIVERSE = [
 # public GitHub cache. The live KRX endpoint can deny cloud-runner requests.
 universe = []
 listing_error = None
+listing_date = None
 try:
     import re
     import requests
@@ -64,6 +65,7 @@ except Exception as exc:
         try:
             previous = json.loads(previous_file.read_text(encoding="utf-8"))
             previous_universe = previous.get("universe", [])
+            listing_date = previous.get("universe_as_of")
         except Exception:
             previous_universe = []
     if previous_universe:
