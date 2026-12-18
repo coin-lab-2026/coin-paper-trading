@@ -8,7 +8,6 @@ on:
     paths:
       - ".github/workflows/stock-data.yml"
       - "scripts/update_stock_data.py"
-      - "stock-lab/index.html"
 permissions:
   contents: write
 concurrency:
