@@ -105,8 +105,8 @@ function strategyAllows(x,strategy=riskSettings().strategy||"balanced"){const br
 function adaptiveExitPlan(volatility,score,atrPct=0){const v=clamp(Number(volatility)||2,0.5,8),s=clamp(Number(score)||50,0,100),atr=Number(atrPct)||0,autoStop=atr>0?clamp(atr*1.5,3,8):clamp(v*2,4,10),autoTarget=clamp(4.5+(s-60)*.12+v*.35,4,12),stopPct=Number(riskSettings().stopLossPct)>0?Number(riskSettings().stopLossPct):autoStop,targetPct=Number(riskSettings().takeProfitPct)>0?Number(riskSettings().takeProfitPct):autoTarget;return {stopPct,targetPct,trailActivationPct:clamp(targetPct*.6,2.5,Math.max(2.5,targetPct)),trailDistancePct:clamp(Math.max(v*1.2,atr),2,5)}}
 function backtest(){
   if(!current)return;
-  const rows=current.rows||[],c=rows.map(r=>Number(r.close)),fee=FEE,slippage=.001;
-  if(rows.length<100||rows.slice(-30).some(r=>!Number.isFinite(Number(r.volume))||Number(r.volume)<=0)){
+  const rows=current.rows||[],c=rows.map(r=>Number(r.close)),o=rows.map(r=>Number(r.open)),fee=FEE,slippage=.001;
+  if(rows.length<100||rows.slice(-30).some(r=>!Number.isFinite(Number(r.volume))||Number(r.volume)<=0||!Number.isFinite(Number(r.open))||Number(r.open)<=0)){
     $('bt').hidden=false;$('bt').textContent='V2.1 검증에는 최소 100거래일과 유효한 OHLCV(거래량 포함) 데이터가 필요합니다. 데이터 갱신 작업 완료 후 다시 시도하세요.';return;
   }
   const emaAt=(v,p)=>{const k=2/(p+1);let e=v[0];for(let j=1;j<v.length;j++)e=v[j]*k+e*(1-k);return e};
@@ -130,23 +130,23 @@ function backtest(){
   const split=Math.floor(rows.length*.7),oosSignals=[];
   const orderCap=INITIAL_CAPITAL*Number(riskSettings().maxPositionPct)/100;
   for(let i=51;i<rows.length;i++){
-    const history=rows.slice(0,i),sig=scoreAt(history),price=c[i]*(1+slippage);
-    if(i>=split&&i+5<rows.length&&sig.score>=65&&sig.trend&&sig.rsi>=45&&sig.rsi<=70&&sig.confirmed){
-      const entry=c[i+1]*(1+slippage),future=c[i+5]*(1-slippage),netPct=(future*(1-fee))/(entry*(1+fee))-1;
+    const history=rows.slice(0,i),sig=scoreAt(history),openPrice=o[i],buyPrice=openPrice*(1+slippage),sellPrice=openPrice*(1-slippage);
+    if(i>=split&&i+4<rows.length&&sig.score>=65&&sig.trend&&sig.rsi>=45&&sig.rsi<=70&&sig.confirmed){
+      const entry=buyPrice,future=c[i+4]*(1-slippage),netPct=(future*(1-fee))/(entry*(1+fee))-1;
       oosSignals.push(netPct>0);
     }
     if(qty>0){
-      peak=Math.max(peak,price);
-      const move=(price/entryPrice-1)*100,peakMove=(peak/entryPrice-1)*100,plan=adaptiveExitPlan(sig.volatility,sig.score,sig.atrPct);
+      peak=Math.max(peak,openPrice);
+      const move=(sellPrice/entryPrice-1)*100,peakMove=(peak/entryPrice-1)*100,plan=adaptiveExitPlan(sig.volatility,sig.score,sig.atrPct);
       const trailHit=peakMove>=plan.trailActivationPct&&(peak-price)/peak*100>=plan.trailDistancePct;
       if(move<=-plan.stopPct||move>=plan.targetPct||trailHit||!sig.trend){
-        const proceeds=qty*price*(1-fee),net=proceeds-entryCost;cash+=proceeds;realized+=net;trades++;if(net>0)wins++;qty=0;entryPrice=0;entryCost=0;peak=0;
+        const proceeds=qty*sellPrice*(1-fee),net=proceeds-entryCost;cash+=proceeds;realized+=net;trades++;if(net>0)wins++;qty=0;entryPrice=0;entryCost=0;peak=0;
       }
     }
     if(qty===0&&sig.trend&&sig.rsi>=45&&sig.rsi<=70&&sig.score>=65&&sig.confirmed){
       const plan=adaptiveExitPlan(sig.volatility,sig.score,sig.atrPct),riskCap=INITIAL_CAPITAL*Number(riskSettings().riskPerTradePct)/100/(plan.stopPct/100);
       const spend=Math.min(orderCap,riskCap,cash/(1+fee+slippage));
-      if(spend>=10000){qty=spend/price;entryPrice=price;peak=price;entryCost=spend*(1+fee);cash-=entryCost}
+      if(spend>=10000){qty=spend/buyPrice;entryPrice=buyPrice;peak=openPrice;entryCost=spend*(1+fee);cash-=entryCost}
     }
     const equity=cash+qty*c[i];maxEquity=Math.max(maxEquity,equity);maxDd=Math.min(maxDd,(equity/maxEquity-1)*100);
   }
@@ -154,7 +154,7 @@ function backtest(){
   const net=cash-INITIAL_CAPITAL,returnPct=net/INITIAL_CAPITAL*100,benchmark=(c.at(-1)/c[Math.min(split,c.length-1)]-1)*100;
   const hit=oosSignals.filter(Boolean).length,hitRate=oosSignals.length?hit/oosSignals.length*100:null;
   $('bt').hidden=false;
-  $('bt').textContent='V2.1 워크포워드 검증 · 신호는 이전 거래일까지 계산, 다음 거래일 종가 체결 · 전체 '+rows.length+'일 · 검증 구간 '+(rows.length-split)+'일 · 검증 구간 5일 매수 신호 적중률 '+(hitRate===null?'표본 없음':hitRate.toFixed(1)+'% ('+hit+'/'+oosSignals.length+')')+' · 청산 '+trades+'회 · 전략 수익률 '+returnPct.toFixed(2)+'% · 검증 구간 단순 보유 '+benchmark.toFixed(2)+'% · 승률 '+(trades?(wins/trades*100).toFixed(1):'0.0')+'% · 최대 낙폭 '+maxDd.toFixed(2)+'% · 실현손익 '+won(realized)+'. 수수료 0.05%/회와 편도 슬리피지 0.10% 가정. 과거 결과는 미래 수익을 보장하지 않으며, 한 종목 결과만으로 전략의 우위를 단정할 수 없습니다.';
+  $('bt').textContent='V2.1 워크포워드 검증 · 신호는 이전 거래일 종가 기준, 다음 거래일 시가 체결 · 전체 '+rows.length+'일 · 검증 구간 '+(rows.length-split)+'일 · 검증 구간 5일 매수 신호 적중률 '+(hitRate===null?'표본 없음':hitRate.toFixed(1)+'% ('+hit+'/'+oosSignals.length+')')+' · 청산 '+trades+'회 · 전략 수익률 '+returnPct.toFixed(2)+'% · 검증 구간 단순 보유 '+benchmark.toFixed(2)+'% · 승률 '+(trades?(wins/trades*100).toFixed(1):'0.0')+'% · 최대 낙폭 '+maxDd.toFixed(2)+'% · 실현손익 '+won(realized)+'. 수수료 0.05%/회와 편도 슬리피지 0.10% 가정. 과거 결과는 미래 수익을 보장하지 않으며, 한 종목 결과만으로 전략의 우위를 단정할 수 없습니다.';
 }
 async function backtestAllStrategies(){
   if(!current){$('btV22').textContent='먼저 종목 분석을 완료해 주세요.';return}
