@@ -48,8 +48,8 @@ def indicators(rows, i):
     trend=c[-1]>e20 and e20>e50 and e20>prev
     score=(30 if trend else 0)+(15 if 50<=rsi<=65 else 10 if 45<=rsi<=70 else 0)+(15 if ratio>=1.3 else 10 if ratio>=1 else 0)+(15 if ret20>0 else 0)+(10 if vol<=2.5 else 5 if vol<=4 else 0)
     return {"close":c[-1],"open":float(h[-1]["open"]),"high":float(h[-1]["high"]),"low":float(h[-1]["low"]),
-      "ema20":e20,"rsi":rsi,"ratio":ratio,"day":day,"ret20":ret20,"vol":vol,"atr":atr,
-      "trend":trend,"score":score,"strong":trend and score>=75 and rsi>=45 and rsi<=70 and ratio>=1.3 and day>0}
+      "ema20":e20,"rsi":rsi,"ratio":ratio,"day":day,"ret20":ret20,"ret5":(c[-1]/c[-6]-1)*100,"vol":vol,"atr":atr,
+      "trend":trend,"score":score,"strong":trend and score>=75 and rsi>=45 and rsi<=70 and ratio>=1.3 and day>0 and (c[-1]/c[-6]-1)>0}
 
 def exit_plan(s):
     stop=max(3,min(8,(s["atr"] or s["vol"]*2)*1.5))
@@ -112,8 +112,8 @@ def run_portfolio(stocks):
                 trades+=1; wins+=pnl>0; realized.append(pnl); reason_counts[reason]+=1
                 if pnl<0:
                     loss_streak+=1
-                    if reason in ("stop","stop_gap"): locks[code]=STOP_COOLDOWN
-                    if loss_streak>=LOSS_STREAK_LIMIT: streak_lock=STREAK_COOLDOWN
+                    if reason in ("stop","stop_gap"): locks[code]=STOP_COOLDOWN+1
+                    if loss_streak>=LOSS_STREAK_LIMIT: streak_lock=STREAK_COOLDOWN+1
                 else: loss_streak=0
                 del positions[code]
         # Recompute market regime from all currently available symbols.
