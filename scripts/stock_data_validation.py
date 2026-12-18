@@ -20,11 +20,15 @@ def normalize_bar(day, open_value, high_value, low_value, close_value, volume_va
             number = float(value)
         except (TypeError, ValueError, OverflowError):
             return close
-        return number if math.isfinite(number) and number > 0 else close
+        if not math.isfinite(number):
+            return close
+        return number if number > 0 else None
 
     open_price = price_or_close(open_value)
     high = price_or_close(high_value)
     low = price_or_close(low_value)
+    if any(value is None for value in (open_price, high, low)):
+        return None
     if high < max(open_price, close, low) or low > min(open_price, close, high):
         return None
 
