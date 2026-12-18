@@ -139,11 +139,12 @@ function backtest(){
 }
 function backtestAllStrategies(){
   if(!current){$('btV22').textContent='먼저 종목 분석을 완료해 주세요.';return}
-  const all=current.rows||[],cutoff=Date.now()-365*86400000;
+  const all=current.rows||[],cutoff=Date.now()-365*86400000,bufferCutoff=cutoff-120*86400000;
   const dated=all.filter(r=>{const d=Date.parse(r.date||r.datetime||r.timestamp||'');return Number.isFinite(d)&&d<=Date.now()});
-  let rows=dated.length?dated.filter(r=>Date.parse(r.date||r.datetime||r.timestamp)>=cutoff):all.slice(-252);
-  if(rows.length>0&&dated.length&&rows.length<100){$('btV22').textContent='최근 1년 데이터가 100거래일 미만입니다. 데이터 제공 범위를 확인해 주세요.';return}
-  if(rows.length<100||rows.slice(-30).some(r=>!(Number(r.volume)>0))){$('btV22').textContent='백테스트에는 최근 1년 내 최소 100거래일의 유효한 OHLCV 데이터가 필요합니다.';return}
+  let rows=dated.length?dated.filter(r=>Date.parse(r.date||r.datetime||r.timestamp)>=bufferCutoff):all.slice(-352);
+  const firstTestIndex=dated.length?rows.findIndex(r=>Date.parse(r.date||r.datetime||r.timestamp)>=cutoff):Math.max(60,rows.length-252);
+  if(rows.length>0&&dated.length&&(firstTestIndex<60||rows.length-firstTestIndex<100)){$('btV22').textContent='최근 1년 백테스트에 필요한 60거래일 지표 준비 구간과 최소 100거래일 검증 구간이 부족합니다. 데이터를 갱신해 주세요.';return}
+  if(rows.length<160||rows.slice(-30).some(r=>!(Number(r.volume)>0))){$('btV22').textContent='백테스트에는 지표 준비 구간을 포함한 유효한 OHLCV 데이터가 필요합니다.';return}
   const close=rows.map(r=>Number(r.close)),fee=FEE,slip=.001;
   const ema=(a,p)=>{const k=2/(p+1);let v=a[0];for(let j=1;j<a.length;j++)v=a[j]*k+v*(1-k);return v};
   const rsi=a=>{const w=a.slice(-15);let g=0,l=0;for(let j=1;j<w.length;j++){const d=w[j]-w[j-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+(g/14)/(l/14))};
@@ -166,7 +167,7 @@ function backtestAllStrategies(){
   const results=defs.map(def=>{
     let cash=INITIAL_CAPITAL,qty=0,entry=0,cost=0,peak=0,entryIndex=0,trades=0,wins=0,grossWin=0,grossLoss=0,maxEq=INITIAL_CAPITAL,mdd=0,signals=0;
     const forward={5:[],10:[],20:[]};
-    for(let i=60;i<rows.length-1;i++){
+    for(let i=firstTestIndex;i<rows.length-1;i++){
       const sig=signalAt(i),px=close[i],nextOpen=Number(rows[i+1].open)||close[i+1];
       if(def.rule(sig)){
         signals++;
@@ -188,7 +189,7 @@ function backtestAllStrategies(){
     const profit=cash-INITIAL_CAPITAL,fmt=n=>Number(n).toFixed(2)+'%',avg=n=>n.length?n.reduce((a,b)=>a+b,0)/n.length:null;
     return {...def,trades,wins,winRate:trades?wins/trades*100:0,returnPct:profit/INITIAL_CAPITAL*100,mdd,profit,profitFactor:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),signals,forward:Object.fromEntries([5,10,20].map(n=>[n,{avg:avg(forward[n]),hit:forward[n].length?forward[n].filter(v=>v>0).length/forward[n].length*100:null,count:forward[n].length}]))};
   });
-  const start=rows[0].date||rows[0].datetime||'최근 1년 시작',end=rows.at(-1).date||rows.at(-1).datetime||'최근 거래일',days=rows.length;
+  const start=rows[firstTestIndex].date||rows[firstTestIndex].datetime||'최근 1년 시작',end=rows.at(-1).date||rows.at(-1).datetime||'최근 거래일',days=rows.length-firstTestIndex;
   const best=[...results].sort((a,b)=>b.returnPct-a.returnPct)[0];
   const rowsHtml=results.map(x=>'<tr><td><b>'+x.name+'</b></td><td>'+x.trades+'회</td><td>'+x.winRate.toFixed(1)+'%</td><td class="'+(x.returnPct>=0?'good':'bad')+'">'+x.returnPct.toFixed(2)+'%</td><td>'+x.profitFactor.toFixed(2)+'</td><td>'+x.mdd.toFixed(2)+'%</td></tr>').join('');
   const forwardHtml=results.map(x=>'<tr><td>'+x.name+'</td>'+[5,10,20].map(n=>'<td>'+(x.forward[n].avg===null?'표본 없음':x.forward[n].avg.toFixed(2)+'% · 적중 '+x.forward[n].hit.toFixed(1)+'% ('+x.forward[n].count+')')+'</td>').join('')+'</tr>').join('');
