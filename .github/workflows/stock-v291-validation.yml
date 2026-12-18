@@ -6,6 +6,9 @@ on:
       - "stock-lab/index.html"
       - "scripts/stock_v291_static_checks.mjs"
       - "scripts/stock_daily_qa.py"
+      - "scripts/update_stock_data.py"
+      - "scripts/stock_data_validation.py"
+      - "scripts/test_stock_data_validation.py"
       - ".github/workflows/stock-v291-validation.yml"
       - "stock-lab/data/**"
   workflow_dispatch:
