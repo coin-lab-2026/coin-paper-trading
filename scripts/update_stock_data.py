@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a same-origin daily OHLCV cache for STOCK LAB V2.2."""
 import json
+import gzip
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -59,11 +60,12 @@ except Exception as exc:
     listing_error = str(exc)[:240]
     # GitHub's unauthenticated API has a low shared rate limit. Reuse the
     # last successfully published full listing when the cache API is throttled.
-    previous_file = Path(__file__).resolve().parents[1] / "stock-lab" / "data" / "daily.json"
+    previous_file = Path(__file__).resolve().parents[1] / "stock-lab" / "data" / "daily.json.gz"
     previous_universe = []
     if previous_file.exists():
         try:
-            previous = json.loads(previous_file.read_text(encoding="utf-8"))
+            with gzip.open(previous_file, "rt", encoding="utf-8") as handle:
+                previous = json.load(handle)
             previous_universe = previous.get("universe", [])
             listing_date = previous.get("universe_as_of")
         except Exception:
@@ -149,15 +151,16 @@ payload = {
     "universe_as_of": listing_date,
     "stocks": stocks,
 }
-# Keep the market scanner payload compact for iPhone. 120 sessions cover
+# Keep the market scanner payload compact for iPhone. 70 sessions cover
 # EMA50, RSI14, 60-session momentum, volatility, and volume baselines.
 daily_payload = {**payload, "stocks": [
-    {**item, "rows": item["rows"][-120:]} for item in stocks
+    {**item, "rows": item["rows"][-70:]} for item in stocks
 ]}
-out = Path("stock-lab/data/daily.json")
+out = Path("stock-lab/data/daily.json.gz")
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(daily_payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-print(f"Saved {out}: {success}/{len(stocks)} stocks (latest 120 sessions)")
+with gzip.open(out, "wt", encoding="utf-8", compresslevel=6) as handle:
+    json.dump(daily_payload, handle, ensure_ascii=False, separators=(",", ":"))
+print(f"Saved {out}: {success}/{len(stocks)} stocks (latest 70 sessions, {out.stat().st_size:,} bytes)")
 
 # The full history is downloaded only when the user opens a three-year
 # backtest. Gzip keeps the single static asset small enough for GitHub Pages.
