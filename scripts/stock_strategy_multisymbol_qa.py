@@ -9,6 +9,7 @@ import gzip, json, math
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean, median
+from scripts.stock_intraday_execution import protective_exit, trailing_stop_price
 
 DATA = Path("stock-lab/data/history-1y.json.gz")
 OUT = Path("stock-lab/reports")
@@ -71,20 +72,17 @@ def run_symbol(rows, name, split):
         bar=rows[i]; nxt=rows[i+1]; close=float(bar["close"]); next_open=float(nxt["open"])
         exited=False
         if qty:
-            peak=max(peak,float(bar["high"]))
-            trail_active=(peak/entry-1)*100>=fixed_target*.6
-            trail=peak*(1-trail_dist/100) if trail_active else None
-            stop=entry*(1-fixed_stop/100); target=entry*(1+fixed_target/100)
-            protective=max([x for x in (stop,trail) if x is not None])
-            lo=float(bar["low"]); hi=float(bar["high"]); op=float(bar["open"])
-            fill=None; reason=None
-            # Gap-through stop is filled at open, not the stale stop price.
-            if op<=protective: fill=op*(1-SLIP); reason="stop_gap"
-            elif lo<=protective: fill=protective*(1-SLIP); reason="stop"
-            # Stop wins if both stop and target are touched in the same daily candle.
-            elif hi>=target: fill=(max(op,target) if op>=target else target)*(1-SLIP); reason="target"
-            elif s is None or not s["trend"] or i-entry_i>=MAX_HOLD:
+            # A daily OHLC bar does not reveal whether its high happened before
+            # its low. Build today's trailing stop only from the peak known before
+            # this bar; update the peak after today's exit checks to avoid look-ahead.
+            trail=trailing_stop_price(entry,peak,fixed_target,trail_dist)
+            fill,reason=protective_exit(
+                bar,entry,fixed_stop,fixed_target,trail_price=trail,slippage=SLIP
+            )
+            if fill is None and (s is None or not s["trend"] or i-entry_i>=MAX_HOLD):
                 fill=next_open*(1-SLIP); reason="next_open_signal"
+            elif fill is None:
+                peak=max(peak,float(bar["high"]))
             if fill is not None:
                 proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
                 trades.append({"net_return_pct":net/max(cost,1)*100,"pnl":net,"reason":reason,"exit_date":nxt["date"] if reason=="next_open_signal" else bar["date"]})
