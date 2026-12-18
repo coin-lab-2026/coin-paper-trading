@@ -19,6 +19,30 @@ UNIVERSE = [
     ("086520", "에코프로", "KOSDAQ"), ("293490", "카카오게임즈", "KOSDAQ"),
 ]
 
+# Collect the full KOSPI + KOSDAQ common-stock universe first.
+# Daily price histories remain limited to the 20-stock validation set for now.
+universe = []
+listing_error = None
+try:
+    listing = fdr.StockListing("KRX")
+    required = {"Symbol", "Name", "Market"}
+    if not required.issubset(set(listing.columns)):
+        raise RuntimeError("Unexpected KRX listing columns: " + str(list(listing.columns)))
+    for _, row in listing.iterrows():
+        code = str(row["Symbol"]).strip().zfill(6)
+        market = str(row["Market"]).strip().upper()
+        name = str(row["Name"]).strip()
+        if market not in {"KOSPI", "KOSDAQ"} or len(code) != 6 or not code.isdigit() or not name:
+            continue
+        universe.append({"code": code, "name": name, "market": market})
+    universe = list({(x["market"], x["code"]): x for x in universe}.values())
+    universe.sort(key=lambda x: (x["market"], x["code"]))
+    if not universe:
+        raise RuntimeError("KOSPI/KOSDAQ listing returned no eligible common stocks")
+except Exception as exc:
+    listing_error = str(exc)[:240]
+    raise RuntimeError("Failed to collect full KOSPI/KOSDAQ listing: " + listing_error) from exc
+
 start = (datetime.now(timezone.utc).date() - timedelta(days=260)).isoformat()
 stocks = []
 for code, name, market in UNIVERSE:
@@ -47,6 +71,13 @@ payload = {
     "requested_from": start,
     "success_count": success,
     "failure_count": len(stocks) - success,
+    "universe_count": len(universe),
+    "universe_market_counts": {
+        "KOSPI": sum(x["market"] == "KOSPI" for x in universe),
+        "KOSDAQ": sum(x["market"] == "KOSDAQ" for x in universe),
+    },
+    "universe": universe,
+    "universe_error": listing_error,
     "stocks": stocks,
 }
 out = Path("stock-lab/data/daily.json")
