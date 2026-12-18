@@ -41,10 +41,10 @@ jobs:
           python -m unittest scripts.test_stock_data_validation scripts.test_stock_intraday_execution scripts.test_stock_portfolio_walkforward
       - name: Full-universe data integrity and diagnostic benchmark
         run: python scripts/stock_daily_qa.py
-      - name: Multi-symbol production strategy walk-forward gate
-        run: python scripts/stock_strategy_multisymbol_qa.py
       - name: Full-universe shared-capital portfolio walk-forward
         run: python scripts/stock_portfolio_walkforward.py
+      - name: Multi-symbol production strategy walk-forward gate
+        run: python scripts/stock_strategy_multisymbol_qa.py
       - name: Preserve QA report
         if: always()
         uses: actions/upload-artifact@v4
