@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-18T08:28:15.735897+00:00",
+  "generated_at": "2026-12-18T10:39:45.955170+00:00",
   "status": "WARN",
   "data_source": "FinanceDataReader / Naver Finance daily; KRX listing cache via FinanceData GitHub",
   "market_data_generated_at": "2026-12-18T08:27:39.192258+00:00",
