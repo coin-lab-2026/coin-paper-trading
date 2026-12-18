@@ -22,4 +22,4 @@ for (const fragment of required) {
 }
 assert.ok(ingestion.includes("from stock_data_validation import normalize_bar"), "Data ingestion must use the tested OHLCV normalizer");
 assert.ok(ingestion.includes("normalized = normalize_bar("), "Malformed candles must be filtered before publication");
-console.log("STOCK LAB V2.9.1 static safety checks: PASS");
+console.log("STOCK LAB V2.9.2 static safety checks: PASS");
