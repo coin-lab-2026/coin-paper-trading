@@ -79,7 +79,7 @@ def exit_plan(s):
     return stop,target,activation,distance
 
 def run_symbol(rows, name, split):
-    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0
+    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; active_plan=None
     trades=[]; equity_peak=INITIAL_CAPITAL; mdd=0; signals=0
     for i in range(60,len(rows)-1):
         s=signal(rows,i)
@@ -91,7 +91,8 @@ def run_symbol(rows, name, split):
             # A daily OHLC bar does not reveal whether its high happened before
             # its low. Build today's trailing stop only from the peak known before
             # this bar; update the peak after today's exit checks to avoid look-ahead.
-            stop_pct,target_pct,activation,distance=exit_plan(s) if s else (5,8,4,3)
+            active_plan=active_plan or (exit_plan(s) if s else (5,8,4,3))
+            stop_pct,target_pct,activation,distance=active_plan
             trail=trailing_stop_price(entry,peak,activation,distance)
             fill,reason=protective_exit(bar,entry,stop_pct,target_pct,trail_price=trail,slippage=SLIP)
             if fill is None and (s is None or s["last"]<s["e20"] or s["score"]<40):
@@ -101,12 +102,13 @@ def run_symbol(rows, name, split):
             if fill is not None:
                 proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
                 trades.append({"net_return_pct":net/max(cost,1)*100,"pnl":net,"reason":reason,"exit_date":nxt["date"] if reason=="next_open_signal" else bar["date"]})
-                qty=0; entry=cost=peak=0; exited=True
+                qty=0; entry=cost=peak=0; active_plan=None; exited=True
         if not qty and not exited and s and allowed(s,name):
             fill=next_open*(1+SLIP)
             # Per-symbol test uses the same maximum-name exposure cap; risk sizing is
             # constrained to 0.5% of virtual equity at the strategy stop distance.
-            stop_pct,target_pct,activation,distance=exit_plan(s)
+            active_plan=exit_plan(s)
+            stop_pct,target_pct,activation,distance=active_plan
             risk_cap=cash*.005/(stop_pct/100); cap=INITIAL_CAPITAL*.10
             spend=min(cap,risk_cap,cash/(1+FEE+SLIP))
             shares=math.floor(spend/fill)
