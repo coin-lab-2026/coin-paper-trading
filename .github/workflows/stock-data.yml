@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add stock-lab/data/daily.json
+          git add stock-lab/data/daily.json stock-lab/data/history-3y.json.gz
           if git diff --cached --quiet; then
             echo "Daily data is unchanged."
             exit 0
@@ -51,10 +51,30 @@ jobs:
             git fetch origin main
             if ! git rebase origin/main; then
               conflicts="$(git diff --name-only --diff-filter=U)"
-              if [[ "${conflicts}" == "stock-lab/data/daily.json" ]]; then
-                echo "Only daily.json conflicted; keeping the freshly generated dataset."
-                git checkout --theirs -- stock-lab/data/daily.json
-                git add stock-lab/data/daily.json
+              if [[ -n "${conflicts}" ]] && ! grep -Ev '^(stock-lab/data/daily.json|stock-lab/data/history-3y.json.gz)
+                GIT_EDITOR=true git -c core.editor=true rebase --continue
+              else
+                echo "::error::Unexpected rebase conflict(s): ${conflicts}"
+                git rebase --abort
+                exit 1
+              fi
+            fi
+            if git push origin HEAD:main; then
+              echo "Daily data published successfully."
+              exit 0
+            fi
+            echo "Push raced with another main update; retrying after a fresh fetch."
+            sleep $((attempt * 2))
+          done
+          echo "::error::Could not publish daily data after 5 attempts."
+          exit 1
+ <<< "${conflicts}" | grep -q .; then
+                echo "Only generated market data conflicted; keeping this run's fresh dataset."
+                while IFS= read -r path; do
+                  [[ -z "${path}" ]] && continue
+                  git checkout --theirs -- "${path}"
+                  git add -- "${path}"
+                done <<< "${conflicts}"
                 GIT_EDITOR=true git -c core.editor=true rebase --continue
               else
                 echo "::error::Unexpected rebase conflict(s): ${conflicts}"
