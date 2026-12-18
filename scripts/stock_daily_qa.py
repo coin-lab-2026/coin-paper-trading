@@ -116,6 +116,7 @@ def main():
     today = datetime.now(timezone.utc).date()
     issue_counts, latest_dates, all_trades, per_symbol = {}, [], [], []
     retrieval_success = 0
+    rejected_ohlc_rows = sum(int(x.get("invalid_ohlc_rows") or 0) for x in stocks)
     scanner_eligible = 0
     clean_backtest_symbols = 0
 
@@ -170,6 +171,9 @@ def main():
     if integrity_issues:
         status = "WARN" if status != "FAIL" else status
         warnings.append("OHLC/date/volume integrity issues detected; affected symbols were excluded from diagnostic backtesting.")
+    if rejected_ohlc_rows:
+        status = "WARN" if status != "FAIL" else status
+        warnings.append("Malformed OHLC rows were rejected during ingestion; remaining clean rows are retained for analysis.")
     if len(returns) < 100:
         warnings.append("Diagnostic benchmark has fewer than 100 trades; results are not decision-grade.")
     if len(per_symbol) < 30:
@@ -202,6 +206,12 @@ def main():
         "price_data_count": len(stocks),
         "retrieval_success_count": retrieval_success,
         "retrieval_failure_count": len(stocks) - retrieval_success,
+        "rejected_ohlc_rows_at_ingestion": rejected_ohlc_rows,
+        "rejected_ohlc_symbols_at_ingestion": sum(bool(x.get("invalid_ohlc_rows")) for x in stocks),
+        "rejected_ohlc_rows_by_symbol": [
+            {"code": x.get("code"), "name": x.get("name"), "rejected_rows": int(x.get("invalid_ohlc_rows") or 0)}
+            for x in stocks if int(x.get("invalid_ohlc_rows") or 0) > 0
+        ],
         "app_scan_eligible_count_60plus": scanner_eligible,
         "clean_symbols_tested": clean_backtest_symbols,
         "data_issue_counts": issue_counts,
@@ -219,6 +229,8 @@ def main():
         f"- Latest session: {latest} (age: {age_days} days)",
         f"- Universe / data files: {report['universe_count']} / {len(stocks)}",
         f"- Data retrieval success: {retrieval_success}",
+        f"- Invalid OHLC rows rejected during ingestion: {rejected_ohlc_rows}",
+        f"- Symbols with rejected OHLC rows: {report['rejected_ohlc_symbols_at_ingestion']}",
         f"- App scan-eligible symbols (60+ sessions): {scanner_eligible}",
         f"- Clean symbols tested: {clean_backtest_symbols}",
         f"- Diagnostic trades: {len(returns)}",
@@ -234,6 +246,8 @@ def main():
     print(json.dumps({
         "status": status, "latest_session": latest, "price_data_count": len(stocks),
         "retrieval_success_count": retrieval_success, "app_scan_eligible_count_60plus": scanner_eligible,
+        "rejected_ohlc_rows_at_ingestion": rejected_ohlc_rows,
+        "rejected_ohlc_symbols_at_ingestion": report["rejected_ohlc_symbols_at_ingestion"],
         "data_issue_counts": issue_counts, "diagnostic_backtest": benchmark, "warnings": warnings
     }, ensure_ascii=False, indent=2))
     if status == "FAIL":

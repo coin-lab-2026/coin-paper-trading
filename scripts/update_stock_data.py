@@ -7,6 +7,7 @@ from pathlib import Path
 
 import FinanceDataReader as fdr
 import pandas as pd
+from stock_data_validation import normalize_bar
 
 UNIVERSE = [
     ("005930", "삼성전자", "KOSPI"), ("000660", "SK하이닉스", "KOSPI"),
@@ -90,7 +91,7 @@ import time
 
 def fetch_one(stock):
     code, name, market = stock["code"], stock["name"], stock["market"]
-    item = {"code": code, "name": name, "market": market, "rows": [], "error": None}
+    item = {"code": code, "name": name, "market": market, "rows": [], "error": None, "invalid_ohlc_rows": 0}
     last_error = None
     for attempt in range(3):
         try:
@@ -101,18 +102,17 @@ def fetch_one(stock):
             # Keep at most one year of backtest sessions plus 60 warm-up sessions.
             frame = frame[available].dropna(subset=["Close"]).tail(330)
             item["rows"] = []
+            item["invalid_ohlc_rows"] = 0
             for idx, row in frame.iterrows():
-                close = float(row["Close"])
-                if close <= 0:
+                normalized = normalize_bar(
+                    idx.strftime("%Y-%m-%d"),
+                    row.get("Open"), row.get("High"), row.get("Low"),
+                    row.get("Close"), row.get("Volume"),
+                )
+                if normalized is None:
+                    item["invalid_ohlc_rows"] += 1
                     continue
-                item["rows"].append({
-                    "date": idx.strftime("%Y-%m-%d"),
-                    "open": round(float(row["Open"]), 4) if "Open" in frame.columns and pd.notna(row.get("Open")) else close,
-                    "high": round(float(row["High"]), 4) if "High" in frame.columns and pd.notna(row.get("High")) else close,
-                    "low": round(float(row["Low"]), 4) if "Low" in frame.columns and pd.notna(row.get("Low")) else close,
-                    "close": round(close, 4),
-                    "volume": int(float(row["Volume"])) if "Volume" in frame.columns and pd.notna(row.get("Volume")) and float(row["Volume"]) >= 0 else None,
-                })
+                item["rows"].append(normalized)
             if len(item["rows"]) < 30:
                 raise RuntimeError("분석 가능한 일봉 데이터가 30개 미만입니다")
             return item
