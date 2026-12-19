@@ -18,6 +18,7 @@ SLIP = 0.001
 MIN_TRADES = 20
 MIN_SYMBOLS = 30
 INITIAL_CAPITAL = 10_000_000
+MAX_HOLD = 20
 
 def ema(values, period):
     k=2/(period+1); out=[]; v=values[0]
@@ -79,7 +80,7 @@ def exit_plan(s):
     return stop,target,activation,distance
 
 def run_symbol(rows, name, split):
-    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; active_plan=None
+    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; active_plan=None; held_sessions=0
     trades=[]; equity_peak=INITIAL_CAPITAL; mdd=0; signals=0
     for i in range(60,len(rows)-1):
         s=signal(rows,i)
@@ -88,6 +89,7 @@ def run_symbol(rows, name, split):
         bar=rows[i]; nxt=rows[i+1]; close=float(bar["close"]); next_open=float(nxt["open"])
         exited=False
         if qty:
+            held_sessions += 1
             # A daily OHLC bar does not reveal whether its high happened before
             # its low. Build today's trailing stop only from the peak known before
             # this bar; update the peak after today's exit checks to avoid look-ahead.
@@ -97,12 +99,16 @@ def run_symbol(rows, name, split):
             fill,reason=protective_exit(bar,entry,stop_pct,target_pct,trail_price=trail,slippage=SLIP)
             if fill is None and (s is None or s["last"]<s["e20"] or s["score"]<40):
                 fill=next_open*(1-SLIP); reason="next_open_signal"
+            elif fill is None and held_sessions>=MAX_HOLD:
+                # The 20th completed holding session triggers an exit at the
+                # following session open; no same-close execution is assumed.
+                fill=next_open*(1-SLIP); reason="time_exit"
             elif fill is None:
                 peak=max(peak,float(bar["high"]))
             if fill is not None:
                 proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
                 trades.append({"net_return_pct":net/max(cost,1)*100,"pnl":net,"reason":reason,"exit_date":nxt["date"] if reason=="next_open_signal" else bar["date"]})
-                qty=0; entry=cost=peak=0; active_plan=None; exited=True
+                qty=0; entry=cost=peak=0; active_plan=None; held_sessions=0; exited=True
         if not qty and not exited and s and allowed(s,name):
             fill=next_open*(1+SLIP)
             # Per-symbol test uses the same maximum-name exposure cap; risk sizing is
@@ -113,7 +119,7 @@ def run_symbol(rows, name, split):
             spend=min(cap,risk_cap,cash/(1+FEE+SLIP))
             shares=math.floor(spend/fill)
             if shares>0:
-                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"])
+                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); held_sessions=0
         equity=cash+qty*close; equity_peak=max(equity_peak,equity); mdd=min(mdd,(equity/equity_peak-1)*100)
     if qty:
         fill=float(rows[-1]["close"])*(1-SLIP); proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
