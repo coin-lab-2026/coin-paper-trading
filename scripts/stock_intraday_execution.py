@@ -1,9 +1,9 @@
 """Conservative OHLC execution rules for daily-bar stop/target simulations."""
-def trailing_stop_price(entry_price, prior_peak, target_pct, trail_distance_pct):
-    """Return a trailing stop based only on the peak known before the current bar."""
+def trailing_stop_price(entry_price, prior_peak, activation_pct, trail_distance_pct):
+    """Return a trailing stop using the app's explicit activation threshold."""
     if prior_peak <= 0 or entry_price <= 0:
         return None
-    activated = (prior_peak / entry_price - 1) * 100 >= target_pct * 0.6
+    activated = (prior_peak / entry_price - 1) * 100 >= activation_pct
     return prior_peak * (1 - trail_distance_pct / 100) if activated else None
 
 

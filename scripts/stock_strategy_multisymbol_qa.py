@@ -26,31 +26,43 @@ def ema(values, period):
     return out
 
 def rsi(values, period=14):
-    if len(values)<=period: return None
-    gains=[max(values[i]-values[i-1],0) for i in range(1,len(values))]
-    losses=[max(values[i-1]-values[i],0) for i in range(1,len(values))]
-    ag=sum(gains[:period])/period; al=sum(losses[:period])/period
-    for i in range(period,len(gains)):
-        ag=(ag*(period-1)+gains[i])/period; al=(al*(period-1)+losses[i])/period
-    return 100.0 if al==0 and ag>0 else (50.0 if al==0 else 100-100/(1+ag/al))
+    """Match the app's simple 14-session RSI."""
+    if len(values) <= period: return None
+    w=values[-(period+1):]
+    gains=sum(max(w[i]-w[i-1],0) for i in range(1,len(w)))
+    losses=sum(max(w[i-1]-w[i],0) for i in range(1,len(w)))
+    return 100.0 if losses==0 else 100.0-100.0/(1.0+(gains/period)/(losses/period))
+
+def clamp(value, low, high):
+    return max(low,min(high,value))
 
 def signal(rows, i):
+    """Match the browser app's score and confirmation calculations."""
     h=rows[:i+1]; p=[float(x["close"]) for x in h]; v=[float(x["volume"] or 0) for x in h]
     if len(p)<61 or any(x<=0 for x in p[-21:]): return None
-    last=p[-1]; e20=ema(p,20)[-1]; e50=ema(p,50)[-1]; e20prev=ema(p[:-5],20)[-1]
-    rs=rsi(p); avg=sum(v[-21:-1])/20; vr=v[-1]/avg if avg>0 else 0
-    day=(p[-1]/p[-2]-1)*100; ret20=(last/p[-21]-1)*100
-    daily=[(p[j]/p[j-1]-1)*100 for j in range(len(p)-20,len(p))]
-    m=sum(daily)/len(daily); vol=math.sqrt(sum((x-m)**2 for x in daily)/len(daily))
+    last=p[-1]; e20=ema(p,20)[-1]; e50=ema(p,50)[-1]; prev=ema(p[:-5],20)[-1]; rs=rsi(p)
+    rets=[(p[j]/p[j-1]-1)*100 for j in range(len(p)-20,len(p))]
+    avg=sum(rets)/len(rets); vol=math.sqrt(sum((x-avg)**2 for x in rets)/len(rets))
+    ret20=(last/p[-21]-1)*100; ret60=(last/p[-61]-1)*100 if len(p)>60 else None
+    positive=sum(x>0 for x in rets)/len(rets); avgvol=sum(v[-21:-1])/20
+    ratio=v[-1]/avgvol if avgvol>0 else 0; day=(last/p[-2]-1)*100
+    vs=15 if ratio>=2 else 13 if ratio>=1.5 else 11 if ratio>=1.2 else 9 if ratio>=1 else 6 if ratio>=.8 else 2
+    if day<0 and ratio>=1.2: vs=max(0,vs-5)
+    ts=(10 if last>e20 else 0)+(10 if e20>e50 else 0)+(10 if e20>prev else 0)
+    ms=clamp(7.5+ret20*.55,0,15)+(5 if ret60 is None else clamp(5+ret60*.10,0,10))
+    rs_score=15 if 50<=rs<=65 else 12 if 45<=rs<50 else 11 if 65<rs<=70 else 7 if 40<=rs<45 else 5 if 70<rs<=75 else 2
+    cs=clamp(positive*15,0,15); risk=15 if vol<=1.5 else 12 if vol<=2.5 else 9 if vol<=3.5 else 5 if vol<=5 else 1
+    score=round((ts+ms+rs_score+cs+risk)*.85+vs)
     tr=[]
-    for j in range(max(1,len(h)-14),len(h)):
-        bar=h[j]; prev=float(h[j-1]["close"])
-        tr.append(max(float(bar["high"])-float(bar["low"]),abs(float(bar["high"])-prev),abs(float(bar["low"])-prev)))
+    for j in range(max(0,len(h)-15),len(h)):
+        bar=h[j]; pc=float(h[max(0,j-1)]["close"]); hi=float(bar.get("high") or bar["close"]); lo=float(bar.get("low") or bar["close"])
+        tr.append(max(hi-lo,abs(hi-pc),abs(lo-pc)))
     atr=sum(tr)/len(tr)/last*100 if tr else 0
-    prev20=max(float(x["high"]) for x in h[-21:-1])
-    trend=last>e20 and e20>e50 and e20>e20prev
-    score=round((10 if last>e20 else 0)+(10 if e20>e50 else 0)+(10 if e20>e20prev else 0)+(15 if ret20>0 else 0)+(20 if rs is not None and 45<=rs<=70 else 0)+(15 if vr>=1 else 0)+(15 if vol<=3 else 5))
-    return {"last":last,"e20":e20,"e50":e50,"e20prev":e20prev,"rsi":rs,"vr":vr,"day":day,"ret20":ret20,"vol":vol,"atr":atr,"trend":trend,"score":score,"breakout":last>prev20}
+    prevhigh=max(float(x["high"]) for x in h[-21:-1])
+    trend=last>e20 and e20>e50 and e20>prev
+    return {"last":last,"e20":e20,"e50":e50,"e20prev":prev,"rsi":rs,"vr":ratio,"day":day,
+            "ret20":ret20,"ret60":ret60,"vol":vol,"atr":atr,"trend":trend,"score":score,
+            "breakout":last>prevhigh,"volumeConfirmed":ratio>=1 and day>0}
 
 def allowed(s, name):
     if not s or s["rsi"] is None: return False
@@ -59,11 +71,16 @@ def allowed(s, name):
     return s["trend"] and s["score"]>=65 and 45<=s["rsi"]<=70 and s["vr"]>=1 and s["day"]>0
 
 def exit_plan(s):
-    stop=max(2.5,min(8,s["atr"]*1.5)); target=max(4,min(12,4.5+s["atr"]*.35))
-    return stop,target,max(2,min(5,s["atr"]))
+    """Match adaptiveExitPlan() defaults used by the browser app."""
+    v=clamp(float(s["vol"]),.5,8); score=clamp(float(s["score"]),0,100); atr=float(s["atr"]) or 0
+    stop=clamp(atr*1.5,3,8) if atr>0 else clamp(v*2,4,10)
+    target=clamp(4.5+(score-60)*.12+v*.35,4,12)
+    activation=clamp(target*.6,2.5,max(2.5,target))
+    distance=clamp(max(v*1.2,atr),2,5)
+    return stop,target,activation,distance
 
 def run_symbol(rows, name, split):
-    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; entry_i=0; fixed_stop=fixed_target=trail_dist=0
+    cash=INITIAL_CAPITAL; qty=0; entry=cost=peak=0; active_plan=None; held_sessions=0
     trades=[]; equity_peak=INITIAL_CAPITAL; mdd=0; signals=0
     for i in range(60,len(rows)-1):
         s=signal(rows,i)
@@ -72,31 +89,37 @@ def run_symbol(rows, name, split):
         bar=rows[i]; nxt=rows[i+1]; close=float(bar["close"]); next_open=float(nxt["open"])
         exited=False
         if qty:
+            held_sessions += 1
             # A daily OHLC bar does not reveal whether its high happened before
             # its low. Build today's trailing stop only from the peak known before
             # this bar; update the peak after today's exit checks to avoid look-ahead.
-            trail=trailing_stop_price(entry,peak,fixed_target,trail_dist)
-            fill,reason=protective_exit(
-                bar,entry,fixed_stop,fixed_target,trail_price=trail,slippage=SLIP
-            )
-            if fill is None and (s is None or not s["trend"] or i-entry_i>=MAX_HOLD):
+            active_plan=active_plan or (exit_plan(s) if s else (5,8,4,3))
+            stop_pct,target_pct,activation,distance=active_plan
+            trail=trailing_stop_price(entry,peak,activation,distance)
+            fill,reason=protective_exit(bar,entry,stop_pct,target_pct,trail_price=trail,slippage=SLIP)
+            if fill is None and (s is None or s["last"]<s["e20"] or s["score"]<40):
                 fill=next_open*(1-SLIP); reason="next_open_signal"
+            elif fill is None and held_sessions>=MAX_HOLD:
+                # The 20th completed holding session triggers an exit at the
+                # following session open; no same-close execution is assumed.
+                fill=next_open*(1-SLIP); reason="time_exit"
             elif fill is None:
                 peak=max(peak,float(bar["high"]))
             if fill is not None:
                 proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
                 trades.append({"net_return_pct":net/max(cost,1)*100,"pnl":net,"reason":reason,"exit_date":nxt["date"] if reason=="next_open_signal" else bar["date"]})
-                qty=0; entry=cost=peak=0; fixed_stop=fixed_target=trail_dist=0; exited=True
+                qty=0; entry=cost=peak=0; active_plan=None; held_sessions=0; exited=True
         if not qty and not exited and s and allowed(s,name):
             fill=next_open*(1+SLIP)
             # Per-symbol test uses the same maximum-name exposure cap; risk sizing is
-            # constrained to 1% of virtual equity at the strategy stop distance.
-            stop_pct,target_pct,trail_dist=exit_plan(s)
-            risk_cap=cash*.01/(stop_pct/100); cap=INITIAL_CAPITAL*.10
+            # constrained to 0.5% of virtual equity at the strategy stop distance.
+            active_plan=exit_plan(s)
+            stop_pct,target_pct,activation,distance=active_plan
+            risk_cap=cash*.005/(stop_pct/100); cap=INITIAL_CAPITAL*.10
             spend=min(cap,risk_cap,cash/(1+FEE+SLIP))
             shares=math.floor(spend/fill)
             if shares>0:
-                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); entry_i=i+1; fixed_stop=stop_pct; fixed_target=target_pct
+                qty=shares; entry=fill; cost=shares*fill*(1+FEE); cash-=cost; peak=float(nxt["open"]); held_sessions=0
         equity=cash+qty*close; equity_peak=max(equity_peak,equity); mdd=min(mdd,(equity/equity_peak-1)*100)
     if qty:
         fill=float(rows[-1]["close"])*(1-SLIP); proceeds=qty*fill*(1-FEE); net=proceeds-cost; cash+=proceeds
