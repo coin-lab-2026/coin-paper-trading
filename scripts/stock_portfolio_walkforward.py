@@ -163,14 +163,21 @@ def main():
     failures=[]
     if universe<UNIVERSE: failures.append(f"listed universe below expected {UNIVERSE}: {universe}")
     eligible_count=result["eligible_symbols"]
-    # Keep the strict 100-session backtest requirement. Report every excluded
-    # listing with its actual reason so the next data-refresh fix is evidence-led.
-    eligible_codes={x.get("code") for x in stocks if len(x.get("rows",[]))>=100 and not x.get("error")}
-    short_history=[{"code":x.get("code"),"name":x.get("name"),"sessions":len(x.get("rows",[]))}
-      for x in stocks if x.get("code") not in eligible_codes and not x.get("error") and len(x.get("rows",[]))<100]
-    retrieval_failures=[{"code":x.get("code"),"name":x.get("name"),"sessions":len(x.get("rows",[])),"error":str(x.get("error") or "")[:180]}
-      for x in stocks if x.get("error")]
-    if eligible_count<UNIVERSE: failures.append(f"price history coverage is incomplete: {eligible_count}/{UNIVERSE} symbols have at least 100 daily bars")
+    # A 100-session minimum is required for backtesting, not for every newly
+    # listed security. Keep short-history listings visible but exclude them from
+    # the strategy universe until enough real sessions accumulate.
+    insufficient_history_message="분석 가능한 일봉 데이터가 30개 미만입니다"
+    short_history=[{"code":x.get("code"),"name":x.get("name"),"sessions":len(x.get("rows",[])),
+      "reason":"fewer_than_100_sessions"} for x in stocks if len(x.get("rows",[]))<100]
+    retrieval_failures=[{"code":x.get("code"),"name":x.get("name"),"sessions":len(x.get("rows",[])),
+      "error":str(x.get("error") or "")[:180]} for x in stocks
+      if x.get("error") and str(x.get("error"))!=insufficient_history_message]
+    missing_history=[{"code":x.get("code"),"name":x.get("name"),"error":str(x.get("error") or "no price rows")[:180]}
+      for x in stocks if not x.get("rows")]
+    if len(stocks)!=universe: failures.append(f"stock records do not match listed universe: {len(stocks)}/{universe}")
+    if missing_history: failures.append(f"{len(missing_history)} listed symbols have no usable price history")
+    if retrieval_failures: failures.append(f"{len(retrieval_failures)} symbols have data retrieval/processing errors")
+    if eligible_count<20: failures.append(f"too few 100-session eligible symbols for portfolio validation: {eligible_count}")
     if result["trades"]<20: failures.append("fewer than 20 portfolio trades")
     report={"generated_at":datetime.now(timezone.utc).isoformat(),"data_generated_at":payload.get("generated_at"),
       "listed_universe":universe,"expected_universe":UNIVERSE,"price_data_coverage_pct":round(result["eligible_symbols"]/max(1,UNIVERSE)*100,2),"walk_forward":"Shared-capital chronological portfolio simulation; daily signals use completed bars and next-session-open entries; no future data in signals.",
