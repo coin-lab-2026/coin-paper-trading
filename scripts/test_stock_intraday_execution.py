@@ -17,6 +17,10 @@ class IntradayExecutionTests(unittest.TestCase):
     def test_gap_above_target_fills_at_open(self):
         fill,reason=protective_exit({"open":112,"high":115,"low":108},100,5,10,slippage=0)
         self.assertEqual(reason,"target_gap"); self.assertEqual(fill,112)
+    def test_strategy_qa_uses_20_session_time_exit(self):
+        from scripts.stock_strategy_multisymbol_qa import MAX_HOLD
+        self.assertEqual(MAX_HOLD,20)
+
     def test_trailing_stop_uses_prior_peak_only(self):
         # A new high on today's candle must not retroactively create a stop
         # that is then considered hit by the same candle's low.
