@@ -163,6 +163,13 @@ def main():
     failures=[]
     if universe<UNIVERSE: failures.append(f"listed universe below expected {UNIVERSE}: {universe}")
     eligible_count=result["eligible_symbols"]
+    # Keep the strict 100-session backtest requirement. Report every excluded
+    # listing with its actual reason so the next data-refresh fix is evidence-led.
+    eligible_codes={x.get("code") for x in stocks if len(x.get("rows",[]))>=100 and not x.get("error")}
+    short_history=[{"code":x.get("code"),"name":x.get("name"),"sessions":len(x.get("rows",[]))}
+      for x in stocks if x.get("code") not in eligible_codes and not x.get("error") and len(x.get("rows",[]))<100]
+    retrieval_failures=[{"code":x.get("code"),"name":x.get("name"),"sessions":len(x.get("rows",[])),"error":str(x.get("error") or "")[:180]}
+      for x in stocks if x.get("error")]
     if eligible_count<UNIVERSE: failures.append(f"price history coverage is incomplete: {eligible_count}/{UNIVERSE} symbols have at least 100 daily bars")
     if result["trades"]<20: failures.append("fewer than 20 portfolio trades")
     report={"generated_at":datetime.now(timezone.utc).isoformat(),"data_generated_at":payload.get("generated_at"),
@@ -172,6 +179,9 @@ def main():
         "streak_cooldown_sessions":STREAK_COOLDOWN,"daily_loss_limit_pct":DAILY_LOSS_LIMIT*100,"max_drawdown_pct":MAX_DRAWDOWN*100,
         "fee_each_side_pct":FEE*100,"slippage_each_side_pct":SLIP*100},
       "portfolio":{k:v for k,v in result.items() if k!="equity_curve"},"equity_curve":result["equity_curve"],
+      "coverage_diagnostics":{"eligible_100plus_count":eligible_count,"short_history_count":len(short_history),
+        "short_history_symbols":short_history,"retrieval_failure_count":len(retrieval_failures),
+        "retrieval_failures":retrieval_failures},
       "status":"PASS" if not failures else "FAIL","failures":failures,
       "caveat":"Historical paper simulation only; data coverage, survivorship, corporate actions, liquidity and execution assumptions can bias results."}
     out=Path("stock-lab/reports"); out.mkdir(parents=True,exist_ok=True)
