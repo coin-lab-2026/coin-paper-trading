@@ -162,7 +162,8 @@ def main():
     result=run_portfolio(stocks)
     failures=[]
     if universe<UNIVERSE: failures.append(f"listed universe below expected {UNIVERSE}: {universe}")
-    if result["eligible_symbols"]<UNIVERSE: failures.append(f"price history coverage is incomplete: {result[\"eligible_symbols\"]}/{UNIVERSE} symbols have at least 100 daily bars")
+    eligible_count=result["eligible_symbols"]
+    if eligible_count<UNIVERSE: failures.append(f"price history coverage is incomplete: {eligible_count}/{UNIVERSE} symbols have at least 100 daily bars")
     if result["trades"]<20: failures.append("fewer than 20 portfolio trades")
     report={"generated_at":datetime.now(timezone.utc).isoformat(),"data_generated_at":payload.get("generated_at"),
       "listed_universe":universe,"expected_universe":UNIVERSE,"price_data_coverage_pct":round(result["eligible_symbols"]/max(1,UNIVERSE)*100,2),"walk_forward":"Shared-capital chronological portfolio simulation; daily signals use completed bars and next-session-open entries; no future data in signals.",
